@@ -2,7 +2,9 @@
 
 <img src="extension/icons/rhr-64.png" width="48" height="48" alt="rusHour stopwatch">
 
-rusHour is a Chrome extension for timed Codeforces practice. Pick a rating range, a problem count, and a time limit. rusHour selects problems you have yet to solve and keeps the countdown visible while you practice.
+**Get faster at solving Codeforces problems.** rusHour is a Chrome extension that helps you build speed through timed practice and track your pace and accuracy across sessions.
+
+Pick a rating range, a problem count, and a time limit. rusHour selects problems you have yet to solve and keeps the countdown visible while you practice.
 
 ## What it tracks
 
