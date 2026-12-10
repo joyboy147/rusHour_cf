@@ -56,13 +56,14 @@
     badge = document.createElement("div");
     Object.assign(badge.style, {
       display: "flex", boxSizing: "border-box", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between",
-      gap: "4px 10px", padding: "6px 9px", background: "#f8f5ed", color: "#211d18", border: "1px solid #211d18",
-      borderLeft: "4px solid #d65a25", borderRadius: "3px", whiteSpace: "nowrap",
-      font: "650 12px/1.2 system-ui, sans-serif"
+      gap: "4px 10px", padding: "6px 9px", background: "#f8f5ed", color: "#211d18", border: "1px solid #a69a89",
+      borderLeft: "3px solid #d65a25", borderRadius: "3px", whiteSpace: "nowrap",
+      font: "600 12px/1.2 system-ui, sans-serif"
     });
     const label = document.createElement("span");
-    label.textContent = "rusHour · Time left";
+    label.textContent = "Time left";
     label.id = "rushour-clock-label";
+    label.style.color = "#635a50";
     clock = document.createElement("span");
     clock.setAttribute("role", "timer");
     clock.setAttribute("aria-labelledby", label.id);

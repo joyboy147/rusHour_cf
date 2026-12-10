@@ -79,6 +79,7 @@ function renderHistory() {
     const rating = minRating === maxRating ? minRating : `${minRating}–${maxRating}`;
     settings.textContent = `${handle} · Rating ${rating} · ${minutes} min limit`;
     const stats = document.createElement("p");
+    stats.className = "history-stats";
     stats.textContent = `${item.solved}/${count} solved · ${item.wrong} wrong · ${paceLabel(paceSeconds(item))}`;
     const outcome = document.createElement("p");
     outcome.className = "history-outcome";
@@ -91,14 +92,12 @@ function renderHistory() {
       details.append(summary);
       const draw = () => {
         if (!details.open || details.querySelector("svg")) return;
-        const { chart, caption, sent, accepted, solved } = progressChart(item);
+        const { chart, caption, series } = progressChart(item);
         const legend = document.createElement("ul");
         legend.className = "plot-legend";
-        for (const [series, label] of [
-          ["sent", `${sent} submissions`], ["accepted", `${accepted} accepted`], ["solved", `${solved} unique solves`]
-        ]) {
+        for (const { name, label } of series) {
           const entry = document.createElement("li");
-          entry.className = `legend-${series}`;
+          entry.className = `legend-${name}`;
           entry.textContent = label;
           legend.append(entry);
         }

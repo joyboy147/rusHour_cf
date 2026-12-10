@@ -44,12 +44,21 @@ export function progressChart(item) {
       width: right - x(elapsed), height: bottom - top
     }));
   }
-  // Draw coincident series with different stroke patterns so each remains visible.
-  for (const [name, matches] of [
-    ["sent", () => true],
-    ["accepted", verdict => verdict > 0],
-    ["solved", verdict => verdict === 2]
-  ]) {
+  const sentLabel = `${sent} ${sent === 1 ? "submission" : "submissions"}`;
+  const solvedLabel = `${solved} unique ${solved === 1 ? "solve" : "solves"}`;
+  const series = [{ name: "sent", label: sentLabel, matches: () => true }];
+  if (sent === accepted) {
+    series[0].label += ` · ${accepted} accepted`;
+  } else {
+    series.push({ name: "accepted", label: `${accepted} accepted`, matches: verdict => verdict > 0 });
+  }
+  if (accepted === solved) {
+    series.at(-1).label += ` · ${solvedLabel}`;
+  } else {
+    series.push({ name: "solved", label: solvedLabel, matches: verdict => verdict === 2 });
+  }
+
+  for (const { name, matches } of series) {
     let count = 0;
     let path = `M${left} ${bottom}`;
     for (const [ms, verdict] of attempts) {
@@ -61,5 +70,5 @@ export function progressChart(item) {
   const percentage = sent ? Math.round(accepted / sent * 100) + "% accepted" : "No submissions";
   const caption = document.createElement("p");
   caption.textContent = `${percentage} · ${attempted}/${settings.count} problems attempted`;
-  return { chart, caption, sent, accepted, solved };
+  return { chart, caption, series };
 }
