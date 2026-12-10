@@ -42,30 +42,44 @@ export function scoreSession(session, submissions, now) {
     sub.author?.participantType === "PRACTICE"
   ).sort((a, b) => a.creationTimeSeconds - b.creationTimeSeconds || a.id - b.id);
 
+  const results = session.problems.map(() => ({ wrong: 0, acceptedAt: null }));
+  const positions = new Map(session.problems.map((problem, index) => [problemKey(problem), index]));
+  const seen = new Set();
+  const attempted = new Set();
+  const attempts = [];
+  let solved = 0;
   let pending = false;
-  let lastAcceptedAt = 0;
-  const results = session.problems.map(problem => {
-    let wrong = 0;
-    let acceptedAt = null;
-    for (const sub of eligible) {
-      if (problemKey(sub.problem) !== problemKey(problem)) continue;
-      if (sub.verdict === "OK") {
-        acceptedAt = Math.max(session.startedAt, sub.creationTimeSeconds * 1000);
-        lastAcceptedAt = Math.max(lastAcceptedAt, acceptedAt);
-        break;
-      }
-      if (!sub.verdict || sub.verdict === "TESTING") pending = true;
-      else if (sub.verdict !== "SKIPPED") wrong++;
+  let lastAcceptedAt = null;
+  for (const sub of eligible) {
+    const index = positions.get(problemKey(sub.problem));
+    if (index === undefined || seen.has(sub.id)) continue;
+    seen.add(sub.id);
+    const result = results[index];
+    const timestamp = Math.max(session.startedAt, sub.creationTimeSeconds * 1000);
+    const accepted = sub.verdict === "OK";
+    const firstSolve = accepted && result.acceptedAt === null;
+    // Each entry records elapsed time, acceptance (2 for a first solve), and whether the problem is new.
+    attempts.push([timestamp - session.startedAt, firstSolve ? 2 : accepted ? 1 : 0, !attempted.has(index)]);
+    attempted.add(index);
+    if (firstSolve) {
+      result.acceptedAt = timestamp;
+      solved++;
+      lastAcceptedAt = timestamp;
+    } else if (!sub.verdict || sub.verdict === "TESTING") {
+      pending = true;
+    } else if (!accepted && sub.verdict !== "SKIPPED" && result.acceptedAt === null) {
+      result.wrong++;
     }
-    return { wrong, acceptedAt };
-  });
+    // The first AC on the final unsolved problem ends the session, even if a later poll sees more submissions.
+    if (solved === results.length) break;
+  }
 
-  const allSolved = results.every(result => result.acceptedAt !== null);
-  const completed = allSolved || now >= deadline;
+  const completed = solved === results.length || now >= deadline;
   return {
     ...session,
     results,
-    finishedAt: completed && !pending ? (allSolved ? lastAcceptedAt : deadline) : null,
+    attempts,
+    finishedAt: completed && !pending ? (lastAcceptedAt !== null && solved === results.length ? lastAcceptedAt : deadline) : null,
     pending,
     syncError: null
   };

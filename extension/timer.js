@@ -5,37 +5,38 @@
   let clock;
   let interval;
   let sidebar;
-  let layoutObserver;
+  let pinnedSidebar;
+  let sidebarStyles;
   let receivedUpdate = false;
 
-  const gutter = 8;
+  const dockStyles = {
+    position: "sticky", top: "8px", maxHeight: "calc(100dvh - 16px)", overflowY: "auto"
+  };
+
+  function restoreSidebar() {
+    if (!pinnedSidebar) return;
+    Object.assign(pinnedSidebar.style, sidebarStyles);
+    pinnedSidebar = sidebarStyles = undefined;
+  }
 
   function placeTimer() {
     if (!host) return;
     const column = sidebar?.getBoundingClientRect();
     const viewportWidth = document.documentElement.clientWidth;
-    if (column?.width >= 200 && column.left >= 0 && column.right <= viewportWidth + 1 &&
-        getComputedStyle(sidebar).visibility === "visible") {
+    const usable = column?.width >= 200 && column.left >= 0 && column.right <= viewportWidth + 1 &&
+      getComputedStyle(sidebar).visibility === "visible";
+    if (usable) {
+      if (!pinnedSidebar) {
+        pinnedSidebar = sidebar;
+        sidebarStyles = Object.fromEntries(Object.keys(dockStyles).map(key => [key, sidebar.style[key]]));
+        Object.assign(sidebar.style, dockStyles);
+      }
       host.style.width = "100%";
       if (host.parentNode !== sidebar) sidebar.prepend(host);
-
-      // Park beneath visible sidebar controls until their column has scrolled away.
-      // The inline slot stays the same height while the badge follows the viewport.
-      const height = badge.offsetHeight;
-      const top = Math.max(gutter, column.bottom + gutter);
-      if (host.getBoundingClientRect().bottom <= gutter && top + height + gutter <= window.innerHeight) {
-        host.style.minHeight = `${height}px`;
-        Object.assign(badge.style, {
-          position: "fixed", left: `${column.left}px`, top: `${top}px`,
-          width: `${column.width}px`, zIndex: "1"
-        });
-      } else {
-        undockTimer();
-      }
       return;
     }
 
-    undockTimer();
+    restoreSidebar();
     host.style.width = "fit-content";
     const content = document.getElementById("pageContent") ?? document.querySelector("main");
     const header = document.getElementById("header");
@@ -44,16 +45,11 @@
     else if (host.parentNode === sidebar || !host.isConnected) document.body.prepend(host);
   }
 
-  function undockTimer() {
-    if (badge.style.position !== "fixed") return;
-    Object.assign(badge.style, { position: "", left: "", top: "", width: "", zIndex: "" });
-    host.style.minHeight = "";
-  }
-
   function mountTimer() {
     host = document.createElement("div");
     Object.assign(host.style, {
-      display: "block", boxSizing: "border-box", margin: "0 0 8px", pointerEvents: "none"
+      display: "block", position: "sticky", top: "0", zIndex: "1", boxSizing: "border-box",
+      margin: "0 0 8px auto", pointerEvents: "none"
     });
 
     const shadow = host.attachShadow({ mode: "closed" });
@@ -79,11 +75,6 @@
     sidebar = document.getElementById("sidebar");
     placeTimer();
     window.addEventListener("resize", placeTimer);
-    if (sidebar) {
-      window.addEventListener("scroll", placeTimer, { passive: true });
-      layoutObserver = new ResizeObserver(placeTimer);
-      layoutObserver.observe(sidebar);
-    }
     interval = setInterval(draw, 250);
   }
 
@@ -95,10 +86,9 @@
       if (interval !== undefined) {
         clearInterval(interval);
         window.removeEventListener("resize", placeTimer);
-        if (sidebar) window.removeEventListener("scroll", placeTimer);
       }
-      layoutObserver?.disconnect();
-      host = badge = clock = interval = sidebar = layoutObserver = undefined;
+      restoreSidebar();
+      host = badge = clock = interval = sidebar = undefined;
       return;
     }
 

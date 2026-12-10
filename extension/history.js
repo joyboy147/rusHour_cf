@@ -3,6 +3,7 @@ export function summarizeSession(session) {
     settings: session.settings,
     startedAt: session.startedAt,
     finishedAt: session.finishedAt,
+    ...(session.attempts && { attempts: session.attempts }),
     solved: session.results.filter(result => result.acceptedAt !== null).length,
     wrong: session.results.reduce((total, result) => total + result.wrong, 0)
   };

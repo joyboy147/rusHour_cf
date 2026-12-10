@@ -84,3 +84,20 @@ button:disabled { background: #e9e2d6; color: #5e554a; cursor: default; }
 #comparison-baseline time { font-size: 11px; }
 #comparison-changes { margin: 4px 0 0; padding-left: 16px; font-size: 12px; }
 #comparison-changes:empty { display: none; }
+#comparison-changes { font-weight: 650; }
+.history-outcome { color: var(--muted); font-size: 12px; }
+#history-list details { margin-top: 6px; }
+#history-list summary { font-weight: 650; cursor: pointer; }
+.history-chart { display: block; width: 100%; margin-top: 5px; }
+.history-chart text { fill: var(--muted); font-size: 11px; }
+.plot-guide { stroke: var(--line); }
+.plot-unused { fill: var(--line); opacity: .35; }
+.history-chart path { fill: none; stroke-width: 2.5px; }
+.plot-sent { stroke: var(--ink); }
+.plot-accepted { stroke: var(--orange); stroke-dasharray: 5 3; }
+.plot-solved { stroke: var(--solved); stroke-dasharray: 2 6; }
+#history-list .plot-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; list-style: none; margin: 0; padding: 0; font-size: 11px; }
+#history-list .plot-legend li { display: flex; align-items: center; gap: 4px; padding: 0; border: 0; }
+.plot-legend li::before { content: ""; width: 10px; border-top: 2px solid var(--ink); }
+.plot-legend .legend-accepted::before { border-top: 2px dashed var(--orange); }
+.plot-legend .legend-solved::before { border-top: 2px dotted var(--solved); }

@@ -1,5 +1,6 @@
 import { findAccountHandle } from "./handle.js";
 import { finishReason, paceSeconds, previousMatch, recordSession, summarizeSession } from "./history.js";
+import { attemptTotals, progressChart } from "./chart.js";
 
 const setup = document.querySelector("#setup");
 const account = document.querySelector("#account");
@@ -35,6 +36,7 @@ let busy = false;
 let message = "";
 let handle = null;
 let checkingAccount = true;
+const finishLabels = { solved: "All solved", early: "Ended early", expired: "Time expired" };
 
 async function fillAccountHandle() {
   handle = null;
@@ -56,7 +58,7 @@ function duration(ms) {
 }
 
 function paceLabel(seconds) {
-  return seconds === null ? "No pace" : `${duration(seconds * 1000)} per solve`;
+  return seconds === null ? "No solves" : `${duration(seconds * 1000)} per solve`;
 }
 
 function completedSessions() {
@@ -67,7 +69,7 @@ function renderHistory() {
   const sessions = completedSessions();
   historyEmpty.hidden = sessions.length > 0;
   exportHistory.disabled = sessions.length === 0;
-  historyList.replaceChildren(...sessions.map(item => {
+  historyList.replaceChildren(...sessions.map((item, index) => {
     const { handle, minRating, maxRating, count, minutes } = item.settings;
     const row = document.createElement("li");
     const date = document.createElement("time");
@@ -78,7 +80,40 @@ function renderHistory() {
     settings.textContent = `${handle} · Rating ${rating} · ${minutes} min limit`;
     const stats = document.createElement("p");
     stats.textContent = `${item.solved}/${count} solved · ${item.wrong} wrong · ${paceLabel(paceSeconds(item))}`;
-    row.append(date, settings, stats);
+    const outcome = document.createElement("p");
+    outcome.className = "history-outcome";
+    outcome.textContent = `${finishLabels[finishReason(item)]} · ${duration(item.finishedAt - item.startedAt)} elapsed`;
+    row.append(date, settings, stats, outcome);
+    if (item.attempts) {
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = "Submissions over time";
+      details.append(summary);
+      const draw = () => {
+        if (!details.open || details.querySelector("svg")) return;
+        const { chart, caption, sent, accepted, solved } = progressChart(item);
+        const legend = document.createElement("ul");
+        legend.className = "plot-legend";
+        for (const [series, label] of [
+          ["sent", `${sent} submissions`], ["accepted", `${accepted} accepted`], ["solved", `${solved} unique solves`]
+        ]) {
+          const entry = document.createElement("li");
+          entry.className = `legend-${series}`;
+          entry.textContent = label;
+          legend.append(entry);
+        }
+        details.append(chart, legend, caption);
+      };
+      details.addEventListener("toggle", draw);
+      details.open = index === 0;
+      row.append(details);
+      draw();
+    } else {
+      const legacy = document.createElement("p");
+      legacy.className = "history-outcome";
+      legacy.textContent = "Submission timeline unavailable for this session.";
+      row.append(legacy);
+    }
     return row;
   }));
 }
@@ -107,7 +142,6 @@ function renderComparison(current) {
   const newPace = paceSeconds(current);
   const currentFinish = finishReason(current);
   const previousFinish = finishReason(previous);
-  const finishLabels = { solved: "All solved", early: "Ended early", expired: "Time expired" };
   function describe(label, item, reason, pace) {
     const row = document.createElement("div");
     const heading = document.createElement("h4");
@@ -135,7 +169,9 @@ function renderComparison(current) {
   } else if (current.solved !== previous.solved) {
     changes.push("These sessions had different solve counts.");
   } else {
-    if (newPace !== null && oldPace !== null) {
+    if (currentFinish === "expired" && previousFinish === "expired") {
+      changes.push("Same number solved within the time limit.");
+    } else if (newPace !== null && oldPace !== null) {
       const paceDiff = newPace - oldPace;
       changes.push(paceDiff === 0 ? "Same pace" :
         `${duration(Math.abs(paceDiff) * 1000)} ${paceDiff < 0 ? "faster" : "slower"} per solve`);
@@ -159,8 +195,9 @@ function updateClock() {
   const now = Date.now();
   const closing = !complete && (now >= deadline || solved === session.problems.length);
   const elapsed = complete ? session.finishedAt - session.startedAt : 0;
-  const heading = complete ? "Session pace" : closing ? "Finalizing results" : "Time remaining";
-  const value = complete ? (solved ? duration(elapsed / solved) : "—") :
+  const heading = complete ? (solved ? "Session pace" : "Problems solved") :
+    closing ? "Finalizing results" : "Time remaining";
+  const value = complete ? (solved ? duration(elapsed / solved) : `0/${session.problems.length}`) :
     closing ? "Checking verdicts" : duration(deadline - now);
   if (title.textContent !== heading) title.textContent = heading;
   if (clock.textContent !== value) clock.textContent = value;
@@ -170,13 +207,21 @@ function updateClock() {
   clockDetail.hidden = !complete;
   if (complete) {
     clockDetail.textContent = solved ? `per solve · ${duration(elapsed)} elapsed` :
-      `No problems solved · ${duration(elapsed)} elapsed`;
+      `${duration(elapsed)} elapsed`;
   }
   stop.hidden = closing || complete;
   actions.classList.toggle("single", closing);
 }
 
 function render() {
+  const active = Boolean(session && !session.finishedAt);
+  if (active && viewingHistory) {
+    viewingHistory = false;
+    historyToggle.textContent = "History";
+    historyToggle.setAttribute("aria-expanded", "false");
+  }
+  historyToggle.hidden = active;
+  comparison.hidden = !session?.finishedAt;
   setup.hidden = Boolean(session) || viewingHistory;
   sessionPanel.hidden = !session || viewingHistory;
   historyPanel.hidden = !viewingHistory;
@@ -203,8 +248,11 @@ function render() {
   progress.hidden = completed;
   actions.hidden = completed;
   reset.hidden = !completed;
-  comparison.hidden = !completed;
   if (completed) renderComparison(summary);
+  if (completed && session.attempts) {
+    const { sent, accepted } = attemptTotals(session.attempts);
+    if (sent) clockDetail.textContent += ` · ${accepted}/${sent} submissions accepted`;
+  }
   const scrollTop = problems.scrollTop;
   const focusedProblem = problems.contains(document.activeElement) ? document.activeElement.href : null;
   const rows = session.problems.map((problem, index) => {
@@ -286,6 +334,7 @@ sync.addEventListener("click", () => send("sync"));
 stop.addEventListener("click", () => send("stop"));
 reset.addEventListener("click", () => send("reset"));
 historyToggle.addEventListener("click", () => {
+  if (session && !session.finishedAt) return;
   viewingHistory = !viewingHistory;
   historyToggle.textContent = viewingHistory ? "Back" : "History";
   historyToggle.setAttribute("aria-expanded", String(viewingHistory));
