@@ -1,0 +1,28 @@
+# Local credentials and tool configuration
+/.agents/
+/.aws/
+/.codex/
+.env
+.env.*
+.netrc
+credentials.json
+client_secret*.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local browser profiles, generated archives, and practice exports
+chrome-profile/
+chrome-profile-*/
+rusHour-history-*.json
+*.crx
+*.zip
+*.log
+*.har
+
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -1,0 +1,38 @@
+# rusHour
+
+<img src="extension/icons/rhr-64.png" width="48" height="48" alt="rusHour stopwatch">
+
+rusHour is a Chrome extension for timed Codeforces practice. Pick a rating range, a problem count, and a time limit. rusHour selects problems you have yet to solve and keeps the countdown visible while you practice.
+
+## What it tracks
+
+- A countdown in the Codeforces problemset sidebar.
+- Solves, wrong attempts before the first acceptance, and elapsed time.
+- Session pace, calculated as elapsed time divided by problems solved.
+- A post-session comparison with your most recent session for the same account, rating range, problem count, and time limit.
+- A History chart showing submissions, accepted submissions, and unique solves over time. It shows the share of submissions accepted and how many problems you attempted.
+- A JSON export of completed sessions from **History**.
+
+## Install from source
+
+1. Download or clone this repository.
+2. In Chrome 120 or later, open `chrome://extensions` and enable **Developer mode**.
+3. Select **Load unpacked** and choose this repository's `extension` folder.
+4. Sign in on an open [Codeforces](https://codeforces.com/) tab, then open rusHour. The popup detects your account from the Codeforces page header.
+5. Set your rating range, problem count, and time limit. Select **Start practice**, open a problem from the list, and submit your own solution on Codeforces.
+
+Use **Check verdicts** to refresh the results. rusHour also checks periodically while Chrome is open. After editing the extension locally, reload it from `chrome://extensions` and refresh any open Codeforces problemset tabs.
+
+## Data and permissions
+
+rusHour reads your signed-in Codeforces handle from the page header. It uses the [public Codeforces API](https://codeforces.com/apiHelp/methods) to fetch the problem catalog and check submissions for that handle. Your Codeforces login happens on Codeforces. You can use rusHour without supplying any API keys.
+
+The extension uses Chrome's `storage` permission for local settings and history, `alarms` for verdict checks, and `scripting` to detect the signed-in handle on Codeforces tabs. Its website access is limited to `https://codeforces.com/*`.
+
+Session history lives in `chrome.storage.local` in your Chrome profile. **History → Export JSON** saves a separate copy with handles, timestamps, and practice stats. Keep exported files private if you do not want to share that information. [Chrome extension storage documentation](https://developer.chrome.com/docs/extensions/reference/api/storage#storage_areas)
+
+## Contribute
+
+Open an issue for a bug or feature proposal. See [CONTRIBUTING.md](CONTRIBUTING.md) for development and reporting instructions and the [project plan](rush-hour-plan.md) for planned work.
+
+rusHour is an independent project for practicing on Codeforces.
