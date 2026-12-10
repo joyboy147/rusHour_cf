@@ -53,16 +53,16 @@ button:disabled { background: #e9e2d6; color: #5e554a; cursor: default; }
 .session-stats dt { color: var(--muted); font-size: 12px; }
 .session-stats dd { font-weight: 750; font-variant-numeric: tabular-nums; }
 
-.problem-head, #problems li { display: grid; grid-template-columns: 20px minmax(0, 1fr) 82px; gap: 8px; }
+.problem-head, #problems li { display: grid; grid-template-columns: 18px minmax(0, 1fr) 94px; gap: 8px; }
 .problem-head { padding: 6px 4px; border-bottom: 1px solid var(--line); }
 .problem-head h3 { grid-column: 2; }
-.problem-head h3, .problem-head span { color: var(--muted); font-size: 11px; font-weight: 650; }
+.problem-head h3, .problem-head span { color: var(--muted); font-size: 12px; font-weight: 650; }
 #problems { max-height: 218px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
 #problems li { padding: 6px 4px; border-bottom: 1px solid var(--line); }
 .problem-number { color: var(--muted); font: 11px/18px ui-monospace, monospace; }
 .problem-description, .problem-detail { display: grid; align-content: start; }
-.problem-title { font-weight: 650; overflow-wrap: anywhere; }
-.problem-rating, .problem-detail { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.problem-title { font-weight: 600; overflow-wrap: anywhere; }
+.problem-rating, .problem-detail { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .problem-verdict.solved { color: var(--solved); font-weight: 750; }
 #session-actions, #reset { margin-top: 10px; }
 #status { color: var(--muted); margin-top: 8px; font-size: 12px; overflow-wrap: anywhere; }
@@ -76,7 +76,11 @@ button:disabled { background: #e9e2d6; color: #5e554a; cursor: default; }
 #history-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 390px; overflow-y: auto; }
 #history-list li, #comparison { padding: 8px 0; border-bottom: 1px solid var(--line); }
 #history-list time, #comparison h3 { font-weight: 700; font-size: 12px; }
-#history-list li p:first-of-type, #comparison-baseline { color: var(--muted); font-size: 11px; }
-#comparison-baseline { margin-top: 2px; }
+#history-list li p:first-of-type { color: var(--muted); font-size: 11px; }
+#comparison-baseline { margin-top: 4px; font-size: 12px; }
+#comparison-baseline:has(> div) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+#comparison-baseline h4 { margin: 0; font-size: inherit; }
+#comparison-baseline p, #comparison-baseline time { color: var(--muted); }
+#comparison-baseline time { font-size: 11px; }
 #comparison-changes { margin: 4px 0 0; padding-left: 16px; font-size: 12px; }
 #comparison-changes:empty { display: none; }

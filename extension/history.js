@@ -31,3 +31,9 @@ export function previousMatch(history, session) {
 export function paceSeconds({ startedAt, finishedAt, solved }) {
   return solved ? Math.ceil((finishedAt - startedAt) / solved / 1000) : null;
 }
+
+export function finishReason({ settings, solved, startedAt, finishedAt }) {
+  if (solved === settings.count) return "solved";
+  if (finishedAt < startedAt + settings.minutes * 60000) return "early";
+  return "expired";
+}

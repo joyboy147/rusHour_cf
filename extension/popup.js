@@ -1,5 +1,5 @@
 import { findAccountHandle } from "./handle.js";
-import { paceSeconds, previousMatch, recordSession, summarizeSession } from "./history.js";
+import { finishReason, paceSeconds, previousMatch, recordSession, summarizeSession } from "./history.js";
 
 const setup = document.querySelector("#setup");
 const account = document.querySelector("#account");
@@ -105,17 +105,45 @@ function renderComparison(current) {
   }
   const oldPace = paceSeconds(previous);
   const newPace = paceSeconds(current);
-  const paceDiff = newPace - oldPace;
-  const wrongDiff = current.wrong - previous.wrong;
-  comparisonBaseline.textContent = `Previous · ${sessionDate.format(previous.startedAt)} · ` +
-    `${previous.solved}/${previous.settings.count} solved · ${previous.wrong} wrong · ${paceLabel(oldPace)}`;
-  const paceChange = newPace === null || oldPace === null ? "Pace needs a solve in both sessions" :
-    paceDiff === 0 ? "Same pace" : `${duration(Math.abs(paceDiff) * 1000)} ${paceDiff < 0 ? "faster" : "slower"} per solve`;
-  const wrongChange = wrongDiff === 0 ? "Same number of wrong attempts" :
-    `${Math.abs(wrongDiff)} ${wrongDiff < 0 ? "fewer" : "more"} wrong ${Math.abs(wrongDiff) === 1 ? "attempt" : "attempts"}`;
-  const solvedDiff = current.solved - previous.solved;
-  const changes = [paceChange, wrongChange];
-  if (solvedDiff) changes.push(`${Math.abs(solvedDiff)} ${solvedDiff < 0 ? "fewer" : "more"} solved`);
+  const currentFinish = finishReason(current);
+  const previousFinish = finishReason(previous);
+  const finishLabels = { solved: "All solved", early: "Ended early", expired: "Time expired" };
+  function describe(label, item, reason, pace) {
+    const row = document.createElement("div");
+    const heading = document.createElement("h4");
+    heading.textContent = label;
+    const stats = document.createElement("p");
+    stats.textContent = `${item.solved}/${item.settings.count} solved · ${item.wrong} wrong`;
+    const timing = document.createElement("p");
+    const elapsed = duration(item.finishedAt - item.startedAt);
+    timing.textContent = `${paceLabel(pace)} · ${elapsed} elapsed`;
+    const outcome = document.createElement("p");
+    outcome.textContent = finishLabels[reason];
+    row.append(heading, stats, timing, outcome);
+    return row;
+  }
+  const previousRow = describe("Previous session", previous, previousFinish, oldPace);
+  const previousDate = document.createElement("time");
+  previousDate.dateTime = new Date(previous.startedAt).toISOString();
+  previousDate.textContent = sessionDate.format(previous.startedAt);
+  previousRow.append(previousDate);
+  comparisonBaseline.replaceChildren(describe("This session", current, currentFinish, newPace), previousRow);
+
+  const changes = [];
+  if (currentFinish === "early" || previousFinish === "early") {
+    changes.push("An early stop changes the time available for solves and attempts.");
+  } else if (current.solved !== previous.solved) {
+    changes.push("These sessions had different solve counts.");
+  } else {
+    if (newPace !== null && oldPace !== null) {
+      const paceDiff = newPace - oldPace;
+      changes.push(paceDiff === 0 ? "Same pace" :
+        `${duration(Math.abs(paceDiff) * 1000)} ${paceDiff < 0 ? "faster" : "slower"} per solve`);
+    }
+    const wrongDiff = current.wrong - previous.wrong;
+    changes.push(wrongDiff === 0 ? "Same number of wrong attempts" :
+      `${Math.abs(wrongDiff)} ${wrongDiff < 0 ? "fewer" : "more"} wrong ${Math.abs(wrongDiff) === 1 ? "attempt" : "attempts"}`);
+  }
   comparisonChanges.replaceChildren(...changes.map(text => {
     const row = document.createElement("li");
     row.textContent = text;
@@ -203,12 +231,17 @@ function render() {
     verdict.className = "problem-verdict";
     if (result.acceptedAt !== null) {
       verdict.classList.add("solved");
-      verdict.textContent = `AC at ${duration(result.acceptedAt - session.startedAt)}`;
+      verdict.textContent = "Accepted";
     } else {
-      verdict.textContent = completed ? "Unsolved" : "Open";
+      verdict.textContent = "Unsolved";
     }
     description.append(link, rating);
     details.append(verdict);
+    if (result.acceptedAt !== null) {
+      const acceptedTime = document.createElement("span");
+      acceptedTime.textContent = `${duration(result.acceptedAt - session.startedAt)} from start`;
+      details.append(acceptedTime);
+    }
     if (result.wrong) {
       const attempts = document.createElement("span");
       attempts.textContent = `${result.wrong} wrong`;
