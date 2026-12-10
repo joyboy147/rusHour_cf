@@ -26,3 +26,6 @@ rusHour-history-*.json
 Thumbs.db
 .idea/
 .vscode/
+
+# Local planning notes
+/rusHourPlan.md

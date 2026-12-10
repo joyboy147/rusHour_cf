@@ -33,6 +33,6 @@ Session history lives in `chrome.storage.local` in your Chrome profile. **Histor
 
 ## Contribute
 
-Open an issue for a bug or feature proposal. See [CONTRIBUTING.md](CONTRIBUTING.md) for development and reporting instructions and the [project plan](rush-hour-plan.md) for planned work.
+Open an issue for a bug or feature proposal. See [CONTRIBUTING.md](CONTRIBUTING.md) for development and reporting instructions.
 
 rusHour is an independent project for practicing on Codeforces.
