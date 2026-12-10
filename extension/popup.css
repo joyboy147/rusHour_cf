@@ -66,3 +66,14 @@ button:disabled { background: #e9e2d6; color: #5e554a; cursor: default; }
 .problem-verdict.solved { color: var(--solved); font-weight: 750; }
 #session-actions, #reset { margin-top: 10px; }
 #status { color: var(--muted); margin-top: 8px; font-size: 12px; overflow-wrap: anywhere; }
+#history-toggle { margin-left: auto; min-height: 28px; padding: 4px 8px; font-size: 12px; }
+#history-panel { padding-top: 10px; }
+#history-title { font-size: 15px; }
+#history-empty { margin-top: 6px; color: var(--muted); }
+#history-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 390px; overflow-y: auto; }
+#history-list li, #comparison { padding: 8px 0; border-bottom: 1px solid var(--line); }
+#history-list time, #comparison h3 { font-weight: 700; font-size: 12px; }
+#history-list li p:first-of-type, #comparison-baseline { color: var(--muted); font-size: 11px; }
+#comparison-baseline { margin-top: 2px; }
+#comparison-changes { margin: 4px 0 0; padding-left: 16px; font-size: 12px; }
+#comparison-changes:empty { display: none; }

@@ -1,4 +1,5 @@
 import { findAccountHandle } from "./handle.js";
+import { paceSeconds, previousMatch, recordSession, summarizeSession } from "./history.js";
 
 const setup = document.querySelector("#setup");
 const account = document.querySelector("#account");
@@ -17,8 +18,18 @@ const sync = document.querySelector("#sync");
 const stop = document.querySelector("#stop");
 const reset = document.querySelector("#reset");
 const start = document.querySelector("#start");
+const historyToggle = document.querySelector("#history-toggle");
+const historyPanel = document.querySelector("#history-panel");
+const historyEmpty = document.querySelector("#history-empty");
+const historyList = document.querySelector("#history-list");
+const comparison = document.querySelector("#comparison");
+const comparisonBaseline = document.querySelector("#comparison-baseline");
+const comparisonChanges = document.querySelector("#comparison-changes");
+const sessionDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 let session;
+let history = [];
+let viewingHistory = false;
 let busy = false;
 let message = "";
 let handle = null;
@@ -41,6 +52,56 @@ async function fillAccountHandle() {
 function duration(ms) {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function paceLabel(seconds) {
+  return seconds === null ? "No pace" : `${duration(seconds * 1000)} per solve`;
+}
+
+function renderHistory() {
+  const sessions = [...recordSession(history, session)].sort((a, b) => b.startedAt - a.startedAt);
+  historyEmpty.hidden = sessions.length > 0;
+  historyList.replaceChildren(...sessions.map(item => {
+    const { handle, minRating, maxRating, count, minutes } = item.settings;
+    const row = document.createElement("li");
+    const date = document.createElement("time");
+    date.dateTime = new Date(item.startedAt).toISOString();
+    date.textContent = sessionDate.format(item.startedAt);
+    const settings = document.createElement("p");
+    const rating = minRating === maxRating ? minRating : `${minRating}–${maxRating}`;
+    settings.textContent = `${handle} · Rating ${rating} · ${minutes} min limit`;
+    const stats = document.createElement("p");
+    stats.textContent = `${item.solved}/${count} solved · ${item.wrong} wrong · ${paceLabel(paceSeconds(item))}`;
+    row.append(date, settings, stats);
+    return row;
+  }));
+}
+
+function renderComparison(current) {
+  const previous = previousMatch(history, current);
+  if (!previous) {
+    comparisonBaseline.textContent = "No earlier session with these settings.";
+    comparisonChanges.replaceChildren();
+    return;
+  }
+  const oldPace = paceSeconds(previous);
+  const newPace = paceSeconds(current);
+  const paceDiff = newPace - oldPace;
+  const wrongDiff = current.wrong - previous.wrong;
+  comparisonBaseline.textContent = `Previous · ${sessionDate.format(previous.startedAt)} · ` +
+    `${previous.solved}/${previous.settings.count} solved · ${previous.wrong} wrong · ${paceLabel(oldPace)}`;
+  const paceChange = newPace === null || oldPace === null ? "Pace needs a solve in both sessions" :
+    paceDiff === 0 ? "Same pace" : `${duration(Math.abs(paceDiff) * 1000)} ${paceDiff < 0 ? "faster" : "slower"} per solve`;
+  const wrongChange = wrongDiff === 0 ? "Same number of wrong attempts" :
+    `${Math.abs(wrongDiff)} ${wrongDiff < 0 ? "fewer" : "more"} wrong ${Math.abs(wrongDiff) === 1 ? "attempt" : "attempts"}`;
+  const solvedDiff = current.solved - previous.solved;
+  const changes = [paceChange, wrongChange];
+  if (solvedDiff) changes.push(`${Math.abs(solvedDiff)} ${solvedDiff < 0 ? "fewer" : "more"} solved`);
+  comparisonChanges.replaceChildren(...changes.map(text => {
+    const row = document.createElement("li");
+    row.textContent = text;
+    return row;
+  }));
 }
 
 function updateClock() {
@@ -69,8 +130,10 @@ function updateClock() {
 }
 
 function render() {
-  setup.hidden = Boolean(session);
-  sessionPanel.hidden = !session;
+  setup.hidden = Boolean(session) || viewingHistory;
+  sessionPanel.hidden = !session || viewingHistory;
+  historyPanel.hidden = !viewingHistory;
+  if (viewingHistory) renderHistory();
   start.disabled = busy || !handle;
   account.textContent = checkingAccount ? "Checking for a signed-in tab…" :
     handle ? `Signed in as ${handle}` : "Sign in, then reopen rusHour.";
@@ -79,13 +142,13 @@ function render() {
   for (const button of [sync, stop, reset]) button.disabled = busy;
   status.textContent = message || session?.syncError ||
     (session?.pending ? "Codeforces is still judging one or more submissions." : "");
-  status.hidden = !status.textContent;
+  status.hidden = viewingHistory || !status.textContent;
   if (!session) return;
 
   updateClock();
   const completed = Boolean(session.finishedAt);
-  const solved = session.results.filter(result => result.acceptedAt !== null).length;
-  const wrong = session.results.reduce((total, result) => total + result.wrong, 0);
+  const summary = summarizeSession(session);
+  const { solved, wrong } = summary;
   solves.textContent = `${solved}/${session.problems.length}`;
   wrongAttempts.textContent = wrong;
   progress.max = session.problems.length;
@@ -93,6 +156,8 @@ function render() {
   progress.hidden = completed;
   actions.hidden = completed;
   reset.hidden = !completed;
+  comparison.hidden = !completed;
+  if (completed) renderComparison(summary);
   const scrollTop = problems.scrollTop;
   const focusedProblem = problems.contains(document.activeElement) ? document.activeElement.href : null;
   const rows = session.problems.map((problem, index) => {
@@ -168,18 +233,26 @@ setup.addEventListener("submit", event => {
 sync.addEventListener("click", () => send("sync"));
 stop.addEventListener("click", () => send("stop"));
 reset.addEventListener("click", () => send("reset"));
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local" || !changes.session) return;
-  session = changes.session.newValue;
+historyToggle.addEventListener("click", () => {
+  viewingHistory = !viewingHistory;
+  historyToggle.textContent = viewingHistory ? "Back" : "History";
+  historyToggle.setAttribute("aria-expanded", String(viewingHistory));
   render();
-  if (!session) void fillAccountHandle();
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || (!changes.session && !changes.history)) return;
+  if (changes.session) session = changes.session.newValue;
+  if (changes.history) history = changes.history.newValue ?? [];
+  render();
+  if (changes.session && !session) void fillAccountHandle();
 });
 
-const saved = await chrome.storage.local.get(["session", "settings"]);
+const saved = await chrome.storage.local.get(["session", "settings", "history"]);
 for (const field of ["minRating", "maxRating", "count", "minutes"]) {
   if (saved.settings?.[field] != null) setup.elements[field].value = saved.settings[field];
 }
 session = saved.session;
+history = saved.history ?? [];
 render();
 if (!session) void fillAccountHandle();
 if (session && !session.finishedAt && !session.syncError && Date.now() >= (session.cutoffAt ?? session.endsAt)) {

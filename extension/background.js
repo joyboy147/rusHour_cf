@@ -1,4 +1,5 @@
 import { pickProblems, scoreSession, validateSettings } from "./session.js";
+import { recordSession } from "./history.js";
 
 const storage = chrome.storage.local;
 const pollAlarm = "check-submissions";
@@ -52,7 +53,7 @@ async function ensureAlarm() {
 }
 
 async function startSession(input) {
-  const { session } = await storage.get("session");
+  const { session, history = [] } = await storage.get(["session", "history"]);
   if (session && !session.finishedAt) throw new Error("Finish the current session first.");
   const settings = validateSettings(input);
   const problemset = await getProblemset();
@@ -62,6 +63,7 @@ async function startSession(input) {
   const baselineId = submissions.reduce((max, sub) => Math.max(max, sub.id), 0);
   await storage.set({
     settings,
+    history: recordSession(history, session),
     session: {
       settings, problems, startedAt, baselineId,
       endsAt: startedAt + settings.minutes * 60000,
@@ -72,7 +74,7 @@ async function startSession(input) {
 }
 
 async function pollSession({ stop = false, automatic = false, sessionStart } = {}) {
-  const { session, lastApiRequest } = await storage.get(["session", "lastApiRequest"]);
+  const { session, lastApiRequest, history = [] } = await storage.get(["session", "lastApiRequest", "history"]);
   if (!session || session.finishedAt || (sessionStart && sessionStart !== session.startedAt)) return;
   await ensureAlarm();
   if (stop && !session.cutoffAt) {
@@ -89,11 +91,19 @@ async function pollSession({ stop = false, automatic = false, sessionStart } = {
       if (page.length < count || page.some(sub => sub.id <= session.baselineId)) break;
     }
     const updated = scoreSession(session, submissions, Date.now());
-    await storage.set({ session: updated });
-    if (updated.finishedAt) await chrome.alarms.clear(pollAlarm);
+    await storage.set(updated.finishedAt ?
+      { session: updated, history: recordSession(history, updated) } : { session: updated });
+    if (!updated.finishedAt) return;
   } catch (error) {
     await storage.set({ session: { ...session, syncError: error.message } });
+    return;
   }
+  await chrome.alarms.clear(pollAlarm);
+}
+
+async function preserveFinishedSession(session, history) {
+  const next = recordSession(history, session);
+  if (next !== history) await storage.set({ history: next });
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
@@ -103,8 +113,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   enqueue(async () => {
     if (type === "start") return startSession(settings);
     if (type === "reset") {
-      const { session } = await storage.get("session");
-      if (session?.finishedAt && session.startedAt === sessionStart) await storage.remove("session");
+      const { session, history = [] } = await storage.get(["session", "history"]);
+      if (session?.finishedAt && session.startedAt === sessionStart) {
+        await preserveFinishedSession(session, history);
+        await storage.remove("session");
+      }
       return;
     }
     return pollSession({ stop: type === "stop", sessionStart });
@@ -117,10 +130,10 @@ chrome.alarms.onAlarm.addListener(alarm => {
 });
 
 async function resumeSession() {
-  const { session } = await storage.get("session");
-  if (session && !session.finishedAt) {
-    await pollSession({ automatic: true });
-  }
+  const { session, history = [] } = await storage.get(["session", "history"]);
+  if (!session) return;
+  if (session.finishedAt) await preserveFinishedSession(session, history);
+  else await pollSession({ automatic: true });
 }
 
 chrome.runtime.onStartup.addListener(() => enqueue(resumeSession).catch(console.error));
