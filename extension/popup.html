@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>rusHour</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="brand">
+    <img src="icons/rhr-64.png" width="32" height="32" alt="">
+    <h1>rusHour</h1>
+  </header>
+  <main>
+    <form id="setup">
+      <div class="account-row">
+        <strong>Codeforces</strong>
+        <p id="account" role="status">Checking for a signed-in tab…</p>
+        <a id="sign-in" href="https://codeforces.com/enter" target="_blank" rel="noopener" hidden>Sign in</a>
+      </div>
+      <div class="settings">
+        <fieldset>
+          <legend>Problem rating</legend>
+          <div class="grid">
+            <label>Minimum <input name="minRating" type="number" required min="800" max="3500" step="100" value="800"></label>
+            <label>Maximum <input name="maxRating" type="number" required min="800" max="3500" step="100" value="800"></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Session length</legend>
+          <div class="grid">
+            <label>Problems <input name="count" type="number" required min="1" max="30" value="12"></label>
+            <label>Minutes <input name="minutes" type="number" required min="1" max="240" value="60"></label>
+          </div>
+        </fieldset>
+      </div>
+      <button id="start" type="submit" disabled>Start practice</button>
+    </form>
+
+    <section id="session" aria-labelledby="title" hidden>
+      <div class="session-summary">
+        <h2 id="title"></h2>
+        <div id="clock" role="timer"></div>
+        <p id="clock-detail" hidden></p>
+        <progress id="solve-progress" aria-label="Problems solved"></progress>
+        <dl class="session-stats">
+          <div><dt>Solves</dt><dd id="solves"></dd></div>
+          <div><dt>Wrong attempts</dt><dd id="wrong"></dd></div>
+        </dl>
+      </div>
+      <section aria-labelledby="problem-title">
+        <div class="problem-head">
+          <h3 id="problem-title">Problem</h3>
+          <span>Verdict</span>
+        </div>
+        <ol id="problems"></ol>
+      </section>
+      <div id="session-actions" class="grid">
+        <button id="sync" type="button" class="secondary">Check verdicts</button>
+        <button id="stop" type="button" class="secondary">End session</button>
+      </div>
+      <button id="reset" type="button" hidden>New session</button>
+    </section>
+    <p id="status" role="status" hidden></p>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,127 @@
+import { pickProblems, scoreSession, validateSettings } from "./session.js";
+
+const storage = chrome.storage.local;
+const pollAlarm = "check-submissions";
+const cacheAge = 24 * 60 * 60 * 1000;
+let queue = Promise.resolve();
+
+function enqueue(work) {
+  const result = queue.then(work);
+  queue = result.catch(() => {});
+  return result;
+}
+
+async function api(method, params = {}) {
+  const { lastApiRequest = 0 } = await storage.get("lastApiRequest");
+  const wait = lastApiRequest + 2500 - Date.now();
+  if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+  await storage.set({ lastApiRequest: Date.now() });
+
+  const url = new URL(`https://codeforces.com/api/${method}`);
+  url.search = new URLSearchParams(params);
+  let response;
+  let data;
+  try {
+    response = await fetch(url, { signal: AbortSignal.timeout(12000) });
+    data = await response.json();
+  } catch {
+    throw new Error("Couldn’t reach the Codeforces API. Try again shortly.");
+  }
+  if (!response.ok || data.status !== "OK") {
+    throw new Error(data.comment || `Codeforces API returned HTTP ${response.status}.`);
+  }
+  return data.result;
+}
+
+async function getProblemset() {
+  const { problemCache } = await storage.get("problemCache");
+  if (problemCache && Date.now() - problemCache.fetchedAt < cacheAge) return problemCache.problems;
+  const { problems } = await api("problemset.problems");
+  const ratedProblems = problems.filter(problem => Number.isInteger(problem.rating))
+    .map(({ contestId, index, name, rating, tags, problemsetName }) => ({
+      contestId, index, name, rating, tags: tags.includes("*special") ? ["*special"] : [], problemsetName
+    }));
+  await storage.set({ problemCache: { fetchedAt: Date.now(), problems: ratedProblems } });
+  return ratedProblems;
+}
+
+async function ensureAlarm() {
+  if (!await chrome.alarms.get(pollAlarm)) {
+    await chrome.alarms.create(pollAlarm, { periodInMinutes: 0.5 });
+  }
+}
+
+async function startSession(input) {
+  const { session } = await storage.get("session");
+  if (session && !session.finishedAt) throw new Error("Finish the current session first.");
+  const settings = validateSettings(input);
+  const problemset = await getProblemset();
+  const submissions = await api("user.status", { handle: settings.handle });
+  const problems = pickProblems(problemset, submissions, settings);
+  const startedAt = Date.now();
+  const baselineId = submissions.reduce((max, sub) => Math.max(max, sub.id), 0);
+  await storage.set({
+    settings,
+    session: {
+      settings, problems, startedAt, baselineId,
+      endsAt: startedAt + settings.minutes * 60000,
+      results: problems.map(() => ({ wrong: 0, acceptedAt: null }))
+    }
+  });
+  await ensureAlarm();
+}
+
+async function pollSession({ stop = false, automatic = false, sessionStart } = {}) {
+  const { session, lastApiRequest } = await storage.get(["session", "lastApiRequest"]);
+  if (!session || session.finishedAt || (sessionStart && sessionStart !== session.startedAt)) return;
+  await ensureAlarm();
+  if (stop && !session.cutoffAt) {
+    session.cutoffAt = Math.min(Date.now(), session.endsAt);
+    await storage.set({ session });
+  }
+  if (automatic && Date.now() - lastApiRequest < 10000) return;
+  try {
+    const submissions = [];
+    const count = 100;
+    for (let from = 1; ; from += count) {
+      const page = await api("user.status", { handle: session.settings.handle, from, count });
+      submissions.push(...page.filter(sub => sub.id > session.baselineId));
+      if (page.length < count || page.some(sub => sub.id <= session.baselineId)) break;
+    }
+    const updated = scoreSession(session, submissions, Date.now());
+    await storage.set({ session: updated });
+    if (updated.finishedAt) await chrome.alarms.clear(pollAlarm);
+  } catch (error) {
+    await storage.set({ session: { ...session, syncError: error.message } });
+  }
+}
+
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (sender.url !== chrome.runtime.getURL("popup.html")) return false;
+  const { type, settings, sessionStart } = message;
+  if (!["start", "sync", "stop", "reset"].includes(type)) return false;
+  enqueue(async () => {
+    if (type === "start") return startSession(settings);
+    if (type === "reset") {
+      const { session } = await storage.get("session");
+      if (session?.finishedAt && session.startedAt === sessionStart) await storage.remove("session");
+      return;
+    }
+    return pollSession({ stop: type === "stop", sessionStart });
+  }).then(() => respond({ ok: true }), error => respond({ ok: false, error: error.message }));
+  return true;
+});
+
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === pollAlarm) enqueue(() => pollSession({ automatic: true })).catch(console.error);
+});
+
+async function resumeSession() {
+  const { session } = await storage.get("session");
+  if (session && !session.finishedAt) {
+    await pollSession({ automatic: true });
+  }
+}
+
+chrome.runtime.onStartup.addListener(() => enqueue(resumeSession).catch(console.error));
+chrome.runtime.onInstalled.addListener(() => enqueue(resumeSession).catch(console.error));
