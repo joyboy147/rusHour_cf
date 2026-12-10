@@ -22,6 +22,7 @@ const historyToggle = document.querySelector("#history-toggle");
 const historyPanel = document.querySelector("#history-panel");
 const historyEmpty = document.querySelector("#history-empty");
 const historyList = document.querySelector("#history-list");
+const exportHistory = document.querySelector("#export-history");
 const comparison = document.querySelector("#comparison");
 const comparisonBaseline = document.querySelector("#comparison-baseline");
 const comparisonChanges = document.querySelector("#comparison-changes");
@@ -58,9 +59,14 @@ function paceLabel(seconds) {
   return seconds === null ? "No pace" : `${duration(seconds * 1000)} per solve`;
 }
 
+function completedSessions() {
+  return [...recordSession(history, session)].sort((a, b) => b.startedAt - a.startedAt);
+}
+
 function renderHistory() {
-  const sessions = [...recordSession(history, session)].sort((a, b) => b.startedAt - a.startedAt);
+  const sessions = completedSessions();
   historyEmpty.hidden = sessions.length > 0;
+  exportHistory.disabled = sessions.length === 0;
   historyList.replaceChildren(...sessions.map(item => {
     const { handle, minRating, maxRating, count, minutes } = item.settings;
     const row = document.createElement("li");
@@ -76,6 +82,19 @@ function renderHistory() {
     return row;
   }));
 }
+
+exportHistory.addEventListener("click", () => {
+  const sessions = completedSessions();
+  if (!sessions.length) return;
+  const exportedAt = new Date().toISOString();
+  const data = JSON.stringify({ version: 1, exportedAt, sessions }, null, 2);
+  const link = document.createElement("a");
+  const url = URL.createObjectURL(new Blob([data + "\n"], { type: "application/json" }));
+  link.href = url;
+  link.download = `rusHour-history-${exportedAt.slice(0, 10)}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
 
 function renderComparison(current) {
   const previous = previousMatch(history, current);

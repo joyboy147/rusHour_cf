@@ -68,7 +68,10 @@
       <button id="reset" type="button" hidden>New session</button>
     </section>
     <section id="history-panel" aria-labelledby="history-title" hidden>
-      <h2 id="history-title">Session history</h2>
+      <div class="history-heading">
+        <h2 id="history-title">Session history</h2>
+        <button id="export-history" class="secondary" type="button" disabled>Export JSON</button>
+      </div>
       <p id="history-empty">Completed sessions will appear here.</p>
       <ol id="history-list"></ol>
     </section>
