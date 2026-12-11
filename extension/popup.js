@@ -24,6 +24,11 @@ const stop = document.querySelector("#stop");
 const reset = document.querySelector("#reset");
 const start = document.querySelector("#start");
 const historyToggle = document.querySelector("#history-toggle");
+const preferencesToggle = document.querySelector("#preferences-toggle");
+const preferencesPanel = document.querySelector("#preferences-panel");
+const themeInput = document.querySelector("#theme");
+const pageTimerInput = document.querySelector("#show-page-timer");
+const preferencesStatus = document.querySelector("#preferences-status");
 const historyPanel = document.querySelector("#history-panel");
 const historyEmpty = document.querySelector("#history-empty");
 const historyList = document.querySelector("#history-list");
@@ -36,6 +41,9 @@ const sessionDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", ti
 let session;
 let history = [];
 let viewingHistory = false;
+let viewingPreferences = false;
+const preferences = { theme: "light", showPageTimer: true };
+const changedPreferences = new Set();
 let busy = false;
 let message = "";
 let handle = null;
@@ -259,13 +267,14 @@ function render() {
     historyToggle.textContent = "History";
     historyToggle.setAttribute("aria-expanded", "false");
   }
-  historyToggle.hidden = active;
+  historyToggle.hidden = active || viewingPreferences;
+  preferencesPanel.hidden = !viewingPreferences;
   comparison.hidden = !session?.finishedAt;
-  setup.hidden = Boolean(session) || viewingHistory;
+  setup.hidden = Boolean(session) || viewingHistory || viewingPreferences;
   if (!setup.hidden) renderRecommendation();
-  sessionPanel.hidden = !session || viewingHistory;
-  historyPanel.hidden = !viewingHistory;
-  if (viewingHistory) renderHistory();
+  sessionPanel.hidden = !session || viewingHistory || viewingPreferences;
+  historyPanel.hidden = !viewingHistory || viewingPreferences;
+  if (!historyPanel.hidden) renderHistory();
   start.disabled = busy || !handle;
   account.textContent = checkingAccount ? "Checking for a signed-in tab…" :
     handle ? `Signed in as ${handle}` : "Sign in, then reopen rusHour.";
@@ -274,7 +283,7 @@ function render() {
   for (const button of [sync, stop, reset]) button.disabled = busy;
   status.textContent = message || session?.syncError ||
     (session?.pending ? "Codeforces is still judging one or more submissions." : "");
-  status.hidden = viewingHistory || !status.textContent;
+  status.hidden = viewingHistory || viewingPreferences || !status.textContent;
   if (!session) return;
 
   updateClock();
@@ -373,6 +382,35 @@ setup.addEventListener("submit", event => {
 sync.addEventListener("click", () => send("sync"));
 stop.addEventListener("click", () => send("stop"));
 reset.addEventListener("click", () => send("reset"));
+function syncPreferences() {
+  const dark = preferences.theme === "dark";
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  themeInput.value = dark ? "dark" : "light";
+  pageTimerInput.checked = preferences.showPageTimer !== false;
+}
+
+async function savePreference(key, value) {
+  themeInput.disabled = pageTimerInput.disabled = true;
+  preferencesStatus.textContent = "";
+  try {
+    await chrome.storage.local.set({ [key]: value });
+    preferences[key] = value;
+  } catch {
+    preferencesStatus.textContent = "Couldn’t save this setting. Try again.";
+  } finally {
+    syncPreferences();
+    themeInput.disabled = pageTimerInput.disabled = false;
+  }
+}
+
+themeInput.addEventListener("change", () => savePreference("theme", themeInput.value));
+pageTimerInput.addEventListener("change", () => savePreference("showPageTimer", pageTimerInput.checked));
+preferencesToggle.addEventListener("click", () => {
+  viewingPreferences = !viewingPreferences;
+  preferencesToggle.textContent = viewingPreferences ? "Back" : "Settings";
+  preferencesToggle.setAttribute("aria-expanded", String(viewingPreferences));
+  render();
+});
 historyToggle.addEventListener("click", () => {
   if (session && !session.finishedAt) return;
   viewingHistory = !viewingHistory;
@@ -381,14 +419,25 @@ historyToggle.addEventListener("click", () => {
   render();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local" || (!changes.session && !changes.history)) return;
+  if (area !== "local") return;
+  for (const key of Object.keys(preferences)) {
+    if (!changes[key]) continue;
+    changedPreferences.add(key);
+    preferences[key] = changes[key].newValue;
+  }
+  if (changes.theme || changes.showPageTimer) syncPreferences();
+  if (!changes.session && !changes.history) return;
   if (changes.session) session = changes.session.newValue;
   if (changes.history) history = changes.history.newValue ?? [];
   render();
   if (changes.session && !session) void fillAccountHandle();
 });
 
-const saved = await chrome.storage.local.get(["session", "settings", "history"]);
+const saved = await chrome.storage.local.get(["session", "settings", "history", ...Object.keys(preferences)]);
+for (const key of Object.keys(preferences)) {
+  if (!changedPreferences.has(key)) preferences[key] = saved[key];
+}
+syncPreferences();
 for (const field of ["minRating", "maxRating", "count", "minutes"]) {
   if (saved.settings?.[field] != null) setup.elements[field].value = saved.settings[field];
 }

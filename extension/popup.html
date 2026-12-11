@@ -11,6 +11,7 @@
     <img src="icons/rhr-64.png" width="32" height="32" alt="">
     <h1>rusHour</h1>
     <button id="history-toggle" class="secondary" type="button" aria-controls="history-panel" aria-expanded="false">History</button>
+    <button id="preferences-toggle" class="secondary" type="button" aria-controls="preferences-panel" aria-expanded="false">Settings</button>
   </header>
   <main>
     <form id="setup">
@@ -80,6 +81,21 @@
       </div>
       <p id="history-empty">Completed sessions will appear here.</p>
       <ol id="history-list"></ol>
+    </section>
+    <section id="preferences-panel" aria-labelledby="preferences-title" hidden>
+      <h2 id="preferences-title">Settings</h2>
+      <div class="preference-row">
+        <label for="theme">Appearance</label>
+        <select id="theme">
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </div>
+      <div class="preference-row">
+        <label for="show-page-timer">Show timer on Codeforces</label>
+        <input id="show-page-timer" type="checkbox" checked>
+      </div>
+      <p id="preferences-status" role="status"></p>
     </section>
     <p id="status" role="status" hidden></p>
   </main>

@@ -26,6 +26,8 @@ Pick a rating range, a problem count, and a time limit. rusHour selects problems
 
 Use **Check verdicts** to refresh the results. rusHour also checks periodically while Chrome is open. After editing the extension locally, reload it from `chrome://extensions` and refresh any open Codeforces problemset tabs.
 
+Open **Settings** to switch between light and dark mode or hide the Codeforces sidebar timer. The popup countdown stays available during practice.
+
 ## Data and permissions
 
 rusHour reads your signed-in Codeforces handle from the page header. It uses the [public Codeforces API](https://codeforces.com/apiHelp/methods) to fetch the problem catalog and check submissions for that handle. Your Codeforces login happens on Codeforces. You can use rusHour without supplying any API keys.
