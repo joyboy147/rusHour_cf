@@ -103,3 +103,9 @@ button:disabled { background: #e9e2d6; color: #5e554a; cursor: default; }
 .plot-legend li::before { content: ""; flex: 0 0 16px; border-top: 2px solid var(--ink); }
 .plot-legend .legend-accepted::before { border-top: 2px dashed var(--orange); }
 .plot-legend .legend-solved::before { border-top: 2px dotted var(--solved); }
+
+#recommendation { padding: 10px 0; border-bottom: 1px solid var(--line); }
+#recommendation h2 { font-size: 13px; }
+#recommendation-load { margin-top: 2px; font-weight: 700; }
+#recommendation-reason { margin-top: 4px; color: var(--muted); font-size: 12px; }
+#apply-recommendation { min-height: 28px; margin-top: 7px; padding: 4px 8px; font-size: 12px; }

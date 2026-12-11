@@ -3,6 +3,10 @@ import { finishReason, paceSeconds, previousMatch, recordSession, summarizeSessi
 import { attemptTotals, progressChart } from "./chart.js";
 
 const setup = document.querySelector("#setup");
+const recommendationPanel = document.querySelector("#recommendation");
+const recommendationLoad = document.querySelector("#recommendation-load");
+const recommendationReason = document.querySelector("#recommendation-reason");
+const applyRecommendation = document.querySelector("#apply-recommendation");
 const account = document.querySelector("#account");
 const signIn = document.querySelector("#sign-in");
 const sessionPanel = document.querySelector("#session");
@@ -36,21 +40,57 @@ let busy = false;
 let message = "";
 let handle = null;
 let checkingAccount = true;
+let recommendation;
+let recommendationFailed = false;
+let accountCheck = 0;
 const finishLabels = { solved: "All solved", early: "Ended early", expired: "Time expired" };
 
 async function fillAccountHandle() {
+  const check = ++accountCheck;
   handle = null;
+  recommendation = undefined;
+  recommendationFailed = false;
   checkingAccount = true;
   render();
+  const detected = await findAccountHandle().catch(() => null);
+  if (check !== accountCheck) return;
+  handle = detected;
+  checkingAccount = false;
+  render();
+  if (!handle) return;
+
   try {
-    handle = await findAccountHandle();
+    const response = await chrome.runtime.sendMessage({ type: "recommend", handle });
+    if (check !== accountCheck || session) return;
+    recommendation = response?.recommendation;
   } catch {
-    handle = null;
-  } finally {
-    checkingAccount = false;
-    render();
+    if (check !== accountCheck || session) return;
   }
+  recommendationFailed = !recommendation;
+  render();
 }
+
+function renderRecommendation() {
+  recommendationPanel.hidden = !handle;
+  applyRecommendation.hidden = !recommendation;
+  applyRecommendation.disabled = busy;
+  if (recommendation) {
+    const { minRating, maxRating, count } = recommendation.settings;
+    const range = minRating === maxRating ? minRating : `${minRating}–${maxRating}`;
+    recommendationLoad.textContent = `${count} ${count === 1 ? "problem" : "problems"} · Rating ${range}`;
+  } else {
+    recommendationLoad.textContent = "";
+  }
+  recommendationReason.textContent = recommendation?.reason ??
+    (recommendationFailed ? "Recommendation unavailable. You can still set up a session below." : "Checking your rating and practice history…");
+}
+
+applyRecommendation.addEventListener("click", () => {
+  if (!recommendation || busy || session || !handle) return;
+  for (const [field, value] of Object.entries(recommendation.settings)) {
+    setup.elements[field].value = value;
+  }
+});
 
 function duration(ms) {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
@@ -222,6 +262,7 @@ function render() {
   historyToggle.hidden = active;
   comparison.hidden = !session?.finishedAt;
   setup.hidden = Boolean(session) || viewingHistory;
+  if (!setup.hidden) renderRecommendation();
   sessionPanel.hidden = !session || viewingHistory;
   historyPanel.hidden = !viewingHistory;
   if (viewingHistory) renderHistory();

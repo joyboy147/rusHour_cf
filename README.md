@@ -8,6 +8,7 @@ Pick a rating range, a problem count, and a time limit. rusHour selects problems
 
 ## What it tracks
 
+- An editable 60-minute recommendation based on your Codeforces rating and recent rusHour sessions. It explains the suggested problem count and rating range and changes one at a time.
 - A countdown in the Codeforces problemset sidebar.
 - Solves, wrong attempts before the first acceptance, and elapsed time.
 - Session pace, calculated as elapsed time divided by problems solved.

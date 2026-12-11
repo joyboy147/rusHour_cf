@@ -1,5 +1,6 @@
 import { pickProblems, scoreSession, validateSettings } from "./session.js";
 import { recordSession } from "./history.js";
+import { recommendSession } from "./recommendation.js";
 
 const storage = chrome.storage.local;
 const pollAlarm = "check-submissions";
@@ -44,6 +45,28 @@ async function getProblemset() {
     }));
   await storage.set({ problemCache: { fetchedAt: Date.now(), problems: ratedProblems } });
   return ratedProblems;
+}
+
+async function getRecommendation(handle) {
+  if (typeof handle !== "string" || !/^[a-z0-9_.-]{1,24}$/i.test(handle)) {
+    throw new Error("A signed-in Codeforces account is required.");
+  }
+  const { ratingCache, history = [] } = await storage.get(["ratingCache", "history"]);
+  const account = handle.toLowerCase();
+  let rating = null;
+  if (ratingCache?.account === account && Date.now() - ratingCache.fetchedAt < 15 * 60000) {
+    rating = ratingCache.rating;
+  } else {
+    try {
+      const [user] = await api("user.info", { handles: handle, checkHistoricHandles: false });
+      rating = Number.isInteger(user?.rating) ? user.rating : null;
+      await storage.set({ ratingCache: { account, rating, fetchedAt: Date.now() } });
+    } catch {
+      // Reuse the last known rating for this account or recommend from local history.
+      rating = ratingCache?.account === account ? ratingCache.rating : null;
+    }
+  }
+  return recommendSession(handle, rating, history);
 }
 
 async function ensureAlarm() {
@@ -108,9 +131,10 @@ async function preserveFinishedSession(session, history) {
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.url !== chrome.runtime.getURL("popup.html")) return false;
-  const { type, settings, sessionStart } = message;
-  if (!["start", "sync", "stop", "reset"].includes(type)) return false;
+  const { type, settings, sessionStart, handle } = message;
+  if (!["start", "sync", "stop", "reset", "recommend"].includes(type)) return false;
   enqueue(async () => {
+    if (type === "recommend") return getRecommendation(handle);
     if (type === "start") return startSession(settings);
     if (type === "reset") {
       const { session, history = [] } = await storage.get(["session", "history"]);
@@ -121,7 +145,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       return;
     }
     return pollSession({ stop: type === "stop", sessionStart });
-  }).then(() => respond({ ok: true }), error => respond({ ok: false, error: error.message }));
+  }).then(recommendation => respond(type === "recommend" ? { ok: true, recommendation } : { ok: true }), error => respond({ ok: false, error: error.message }));
   return true;
 });
 
