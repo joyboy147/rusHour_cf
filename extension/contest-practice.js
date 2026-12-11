@@ -3,55 +3,39 @@ const hour = 3600;
 const openingPace = 40 * 60;
 export const contestSubmissionLimit = 500;
 
-export function catalogRounds(problems) {
-  const rounds = {};
-  for (const { contestId, index, rating, problemsetName, type } of problems) {
-    if (!Number.isInteger(contestId) || !index || problemsetName || type === "QUESTION") continue;
-    const round = rounds[contestId] ??= {};
-    round[index] = rating ?? null;
-  }
-  return rounds;
-}
-
-export function contestPractice(ratings, submissions, catalog) {
+export function contestPractice(rounds, submissions) {
   const acceptedByRound = new Map();
-  const starts = new Map();
   const hasFullHistory = submissions.length < contestSubmissionLimit;
   const oldestSubmission = submissions.reduce((oldest, sub) => Math.min(oldest, sub.creationTimeSeconds), Infinity);
   for (const sub of submissions) {
-    if (sub.author?.participantType !== "CONTESTANT" || !Number.isInteger(sub.relativeTimeSeconds) ||
-        sub.relativeTimeSeconds < 0 || !Number.isInteger(sub.creationTimeSeconds)) continue;
+    if (sub.author?.participantType !== "CONTESTANT" || sub.verdict !== "OK" ||
+        !Number.isInteger(sub.relativeTimeSeconds) || sub.relativeTimeSeconds < 0) continue;
     const id = sub.contestId ?? sub.author.contestId;
     const index = sub.problem?.index;
     if (!Number.isInteger(id) || !index) continue;
     const elapsed = sub.relativeTimeSeconds;
-    const startedAt = sub.creationTimeSeconds - elapsed;
-    starts.set(id, Math.min(starts.get(id) ?? Infinity, startedAt));
-    if (sub.verdict !== "OK") continue;
     if (!acceptedByRound.has(id)) acceptedByRound.set(id, new Map());
     const accepted = acceptedByRound.get(id);
     accepted.set(index, Math.min(accepted.get(index) ?? Infinity, elapsed));
   }
 
-  return [...ratings].sort((a, b) => b.ratingUpdateTimeSeconds - a.ratingUpdateTimeSeconds).slice(0, 3).flatMap(({ contestId }) => {
-    if (!hasFullHistory && !(starts.get(contestId) >= oldestSubmission)) return [];
-    const problems = Object.entries(catalog[contestId] ?? {});
-    if (!problems.length) return [];
-    const accepted = acceptedByRound.get(contestId) ?? new Map();
-    const solved = problems.filter(([index]) => accepted.has(index));
-    const opening = problems.filter(([index]) => openingIndex.test(index));
-    const hasABC = ["A", "B", "C"].every(letter => opening.some(([index]) => index.startsWith(letter)));
-    const firstOpeningTime = Math.min(...opening.map(([index]) => accepted.get(index) ?? Infinity));
-    const openingTime = hasABC && opening.every(([index]) => accepted.has(index))
-      ? Math.max(...opening.map(([index]) => accepted.get(index))) : null;
+  return rounds.flatMap(({ contest, problems }) => {
+    if (!hasFullHistory && !(contest.startTimeSeconds >= oldestSubmission)) return [];
+    const accepted = acceptedByRound.get(contest.id) ?? new Map();
+    const solved = problems.filter(({ index }) => accepted.has(index));
+    const opening = problems.filter(({ index }) => openingIndex.test(index));
+    const hasABC = ["A", "B", "C"].every(letter => opening.some(({ index }) => index.startsWith(letter)));
+    const firstOpeningTime = Math.min(...opening.map(({ index }) => accepted.get(index) ?? Infinity));
+    const openingTime = hasABC && opening.every(({ index }) => accepted.has(index))
+      ? Math.max(...opening.map(({ index }) => accepted.get(index))) : null;
     return [{
       total: problems.length,
       solved: solved.length,
-      firstHour: solved.filter(([index]) => accepted.get(index) <= hour).length,
+      firstHour: solved.filter(({ index }) => accepted.get(index) <= hour).length,
       firstOpeningTime: Number.isFinite(firstOpeningTime) ? firstOpeningTime : null,
       openingTime,
-      fastOpeningRatings: opening.filter(([index, rating]) =>
-        Number.isInteger(rating) && accepted.get(index) <= openingPace).map(([, rating]) => rating)
+      fastOpeningRatings: opening.filter(({ index, rating }) =>
+        Number.isInteger(rating) && accepted.get(index) <= openingPace).map(({ rating }) => rating)
     }];
   });
 }

@@ -1,7 +1,7 @@
 import { pickProblems, scoreSession, validateSettings } from "./session.js";
 import { mergeHistory, parseHistoryExport, recordSession } from "./history.js";
 import { practiceHistory, recommendSession } from "./recommendation.js";
-import { calibrateFromContests, catalogRounds, contestPractice, contestSubmissionLimit } from "./contest-practice.js";
+import { calibrateFromContests, contestPractice, contestSubmissionLimit } from "./contest-practice.js";
 
 const storage = chrome.storage.local;
 const pollAlarm = "check-submissions";
@@ -36,15 +36,15 @@ async function api(method, params = {}) {
   return data.result;
 }
 
-async function getProblemCache(requireRounds = false) {
+async function getProblemCache() {
   const { problemCache } = await storage.get("problemCache");
-  if (problemCache && Date.now() - problemCache.fetchedAt < cacheAge && (!requireRounds || problemCache.rounds)) return problemCache;
+  if (problemCache && Date.now() - problemCache.fetchedAt < cacheAge) return problemCache;
   const { problems } = await api("problemset.problems");
   const ratedProblems = problems.filter(problem => Number.isInteger(problem.rating))
     .map(({ contestId, index, name, rating, tags, problemsetName }) => ({
       contestId, index, name, rating, tags: tags.includes("*special") ? ["*special"] : [], problemsetName
     }));
-  const cache = { fetchedAt: Date.now(), problems: ratedProblems, rounds: catalogRounds(problems) };
+  const cache = { fetchedAt: Date.now(), problems: ratedProblems };
   await storage.set({ problemCache: cache });
   return cache;
 }
@@ -80,21 +80,34 @@ async function getContestRecommendation(handle) {
   const rating = ratingCache?.account === account ? ratingCache.rating : null;
   const baseline = recommendSession(handle, rating, history);
   if (practiceHistory(handle, history).length) return baseline;
-  if (contestPracticeCache?.account === account && Date.now() - contestPracticeCache.fetchedAt < cacheAge) {
+  if (contestPracticeCache?.account === account && Date.now() < contestPracticeCache.expiresAt) {
     return calibrateFromContests(baseline, contestPracticeCache.rounds);
   }
 
   // Schedule each request separately so a user can start practice between lookups.
   const ratings = await enqueue(() => api("user.rating", { handle }));
   const recentCutoff = Date.now() / 1000 - 180 * 86400;
-  const recent = ratings.filter(round => round.ratingUpdateTimeSeconds >= recentCutoff);
+  const recent = ratings.filter(round => round.ratingUpdateTimeSeconds >= recentCutoff)
+    .sort((a, b) => b.ratingUpdateTimeSeconds - a.ratingUpdateTimeSeconds).slice(0, 3);
+  const officialRounds = [];
   let rounds = [];
   if (recent.length) {
     const submissions = await enqueue(() => api("user.status", { handle, from: 1, count: contestSubmissionLimit }));
-    const catalog = await enqueue(() => getProblemCache(true));
-    rounds = contestPractice(recent, submissions, catalog.rounds);
+    for (const { contestId } of recent) {
+      try {
+        // The archive can omit shared problems from one division of a round.
+        const { contest, problems } = await enqueue(() => api("contest.standings", { contestId }));
+        if (contest?.id === contestId && contest.phase === "FINISHED" && Array.isArray(problems) && problems.length) {
+          officialRounds.push({ contest, problems });
+        }
+      } catch {
+        // Keep the other official rounds if a contest is unavailable.
+      }
+    }
+    rounds = contestPractice(officialRounds, submissions);
   }
-  await storage.set({ contestPracticeCache: { account, fetchedAt: Date.now(), rounds } });
+  const expiresAt = Date.now() + (officialRounds.length === recent.length ? cacheAge : 15 * 60000);
+  await storage.set({ contestPracticeCache: { account, expiresAt, rounds } });
   const saved = await storage.get("history");
   const latestHistory = saved.history ?? [];
   if (practiceHistory(handle, latestHistory).length) return recommendSession(handle, rating, latestHistory);
