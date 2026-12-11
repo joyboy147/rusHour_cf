@@ -6,6 +6,7 @@ const setup = document.querySelector("#setup");
 const recommendationPanel = document.querySelector("#recommendation");
 const recommendationLoad = document.querySelector("#recommendation-load");
 const recommendationReason = document.querySelector("#recommendation-reason");
+const recommendationContests = document.querySelector("#recommendation-contests");
 const applyRecommendation = document.querySelector("#apply-recommendation");
 const account = document.querySelector("#account");
 const signIn = document.querySelector("#sign-in");
@@ -53,6 +54,7 @@ let handle = null;
 let checkingAccount = true;
 let recommendation;
 let recommendationFailed = false;
+let checkingContests = false;
 let accountCheck = 0;
 const finishLabels = { solved: "All solved", early: "Ended early", expired: "Time expired" };
 
@@ -61,6 +63,7 @@ async function fillAccountHandle() {
   handle = null;
   recommendation = undefined;
   recommendationFailed = false;
+  checkingContests = false;
   checkingAccount = true;
   render();
   const detected = await findAccountHandle().catch(() => null);
@@ -70,14 +73,24 @@ async function fillAccountHandle() {
   render();
   if (!handle) return;
 
+  let checkContests = false;
   try {
     const response = await chrome.runtime.sendMessage({ type: "recommend", handle });
     if (check !== accountCheck || session) return;
     recommendation = response?.recommendation;
+    checkContests = Boolean(recommendation && response.checkContests);
   } catch {
     if (check !== accountCheck || session) return;
   }
   recommendationFailed = !recommendation;
+  checkingContests = checkContests;
+  render();
+  if (!checkContests) return;
+
+  const refined = await chrome.runtime.sendMessage({ type: "recommend-contests", handle }).catch(() => null);
+  if (check !== accountCheck || session) return;
+  recommendation = refined?.recommendation ?? recommendation;
+  checkingContests = false;
   render();
 }
 
@@ -94,6 +107,9 @@ function renderRecommendation() {
   }
   recommendationReason.textContent = recommendation?.reason ??
     (recommendationFailed ? "Recommendation unavailable. You can still set up a session below." : "Checking your rating and practice history…");
+  recommendationContests.textContent = checkingContests ? "Checking recent rated contests…" :
+    recommendation?.contestSummary ?? "";
+  recommendationContests.hidden = !recommendationContests.textContent;
 }
 
 applyRecommendation.addEventListener("click", () => {

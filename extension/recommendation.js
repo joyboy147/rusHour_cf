@@ -20,11 +20,15 @@ function shiftRange(settings, delta) {
   return { ...settings, minRating: settings.minRating + delta, maxRating: settings.maxRating + delta };
 }
 
-export function recommendSession(handle, rating, history) {
+export function practiceHistory(handle, history) {
   const account = handle.toLowerCase();
-  const usable = history.filter(item =>
+  return history.filter(item =>
     item.settings.handle.toLowerCase() === account && item.finishedAt && finishReason(item) !== "early"
   ).sort((a, b) => b.startedAt - a.startedAt);
+}
+
+export function recommendSession(handle, rating, history) {
+  const usable = practiceHistory(handle, history);
   const latest = usable[0];
   if (!latest) {
     const rated = Number.isInteger(rating) && rating > 0;

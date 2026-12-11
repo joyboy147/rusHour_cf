@@ -1,6 +1,7 @@
 import { pickProblems, scoreSession, validateSettings } from "./session.js";
 import { mergeHistory, parseHistoryExport, recordSession } from "./history.js";
-import { recommendSession } from "./recommendation.js";
+import { practiceHistory, recommendSession } from "./recommendation.js";
+import { calibrateFromContests, catalogRounds, contestPractice, contestSubmissionLimit } from "./contest-practice.js";
 
 const storage = chrome.storage.local;
 const pollAlarm = "check-submissions";
@@ -35,16 +36,17 @@ async function api(method, params = {}) {
   return data.result;
 }
 
-async function getProblemset() {
+async function getProblemCache(requireRounds = false) {
   const { problemCache } = await storage.get("problemCache");
-  if (problemCache && Date.now() - problemCache.fetchedAt < cacheAge) return problemCache.problems;
+  if (problemCache && Date.now() - problemCache.fetchedAt < cacheAge && (!requireRounds || problemCache.rounds)) return problemCache;
   const { problems } = await api("problemset.problems");
   const ratedProblems = problems.filter(problem => Number.isInteger(problem.rating))
     .map(({ contestId, index, name, rating, tags, problemsetName }) => ({
       contestId, index, name, rating, tags: tags.includes("*special") ? ["*special"] : [], problemsetName
     }));
-  await storage.set({ problemCache: { fetchedAt: Date.now(), problems: ratedProblems } });
-  return ratedProblems;
+  const cache = { fetchedAt: Date.now(), problems: ratedProblems, rounds: catalogRounds(problems) };
+  await storage.set({ problemCache: cache });
+  return cache;
 }
 
 async function getRecommendation(handle) {
@@ -66,7 +68,37 @@ async function getRecommendation(handle) {
       rating = ratingCache?.account === account ? ratingCache.rating : null;
     }
   }
-  return recommendSession(handle, rating, history);
+  return { recommendation: recommendSession(handle, rating, history), checkContests: !practiceHistory(handle, history).length };
+}
+
+async function getContestRecommendation(handle) {
+  if (typeof handle !== "string" || !/^[a-z0-9_.-]{1,24}$/i.test(handle)) {
+    throw new Error("A signed-in Codeforces account is required.");
+  }
+  const account = handle.toLowerCase();
+  const { ratingCache, contestPracticeCache, history = [] } = await storage.get(["ratingCache", "contestPracticeCache", "history"]);
+  const rating = ratingCache?.account === account ? ratingCache.rating : null;
+  const baseline = recommendSession(handle, rating, history);
+  if (practiceHistory(handle, history).length) return baseline;
+  if (contestPracticeCache?.account === account && Date.now() - contestPracticeCache.fetchedAt < cacheAge) {
+    return calibrateFromContests(baseline, contestPracticeCache.rounds);
+  }
+
+  // Schedule each request separately so a user can start practice between lookups.
+  const ratings = await enqueue(() => api("user.rating", { handle }));
+  const recentCutoff = Date.now() / 1000 - 180 * 86400;
+  const recent = ratings.filter(round => round.ratingUpdateTimeSeconds >= recentCutoff);
+  let rounds = [];
+  if (recent.length) {
+    const submissions = await enqueue(() => api("user.status", { handle, from: 1, count: contestSubmissionLimit }));
+    const catalog = await enqueue(() => getProblemCache(true));
+    rounds = contestPractice(recent, submissions, catalog.rounds);
+  }
+  await storage.set({ contestPracticeCache: { account, fetchedAt: Date.now(), rounds } });
+  const saved = await storage.get("history");
+  const latestHistory = saved.history ?? [];
+  if (practiceHistory(handle, latestHistory).length) return recommendSession(handle, rating, latestHistory);
+  return calibrateFromContests(baseline, rounds);
 }
 
 async function ensureAlarm() {
@@ -79,7 +111,7 @@ async function startSession(input) {
   const { session, history = [] } = await storage.get(["session", "history"]);
   if (session && !session.finishedAt) throw new Error("Finish the current session first.");
   const settings = validateSettings(input);
-  const problemset = await getProblemset();
+  const { problems: problemset } = await getProblemCache();
   const submissions = await api("user.status", { handle: settings.handle });
   const problems = pickProblems(problemset, submissions, settings);
   const startedAt = Date.now();
@@ -132,9 +164,16 @@ async function preserveFinishedSession(session, history) {
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.url !== chrome.runtime.getURL("popup.html")) return false;
   const { type, settings, sessionStart, handle, text } = message;
+  if (type === "recommend-contests") {
+    getContestRecommendation(handle).then(
+      recommendation => respond({ ok: true, recommendation }),
+      () => respond({ ok: false })
+    );
+    return true;
+  }
   if (!["start", "sync", "stop", "reset", "recommend", "import-history"].includes(type)) return false;
   enqueue(async () => {
-    if (type === "recommend") return { recommendation: await getRecommendation(handle) };
+    if (type === "recommend") return getRecommendation(handle);
     if (type === "import-history") {
       const imported = parseHistoryExport(text);
       const { session, history = [] } = await storage.get(["session", "history"]);

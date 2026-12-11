@@ -131,6 +131,7 @@ button:disabled { background: var(--disabled-bg); color: var(--disabled-ink); cu
 #recommendation h2 { font-size: 13px; }
 #recommendation-load { margin-top: 2px; font-weight: 700; }
 #recommendation-reason { margin-top: 4px; color: var(--muted); font-size: 12px; }
+#recommendation-contests { margin-top: 4px; color: var(--muted); font-size: 12px; }
 #apply-recommendation { min-height: 28px; margin-top: 7px; padding: 4px 8px; font-size: 12px; }
 
 #preferences-panel { padding-top: 10px; }

@@ -8,7 +8,7 @@ Pick a rating range, a problem count, and a time limit. rusHour selects problems
 
 ## What it tracks
 
-- An editable 60-minute recommendation based on your Codeforces rating and recent rusHour sessions. It explains the suggested problem count and rating range and changes one at a time.
+- An editable 60-minute recommendation based on your Codeforces rating and rusHour sessions. For new rusHour users, it also checks recent rated contests, including solves in the first hour and the time to finish A–C. It explains the suggested problem count and rating range and changes one at a time.
 - A countdown in the Codeforces problemset sidebar.
 - Solves, wrong attempts before the first acceptance, and elapsed time.
 - Session pace, calculated as elapsed time divided by problems solved.
@@ -30,7 +30,7 @@ Open **Settings** to switch between light and dark mode or hide the Codeforces s
 
 ## Data and permissions
 
-rusHour reads your signed-in Codeforces handle from the page header. It uses the [public Codeforces API](https://codeforces.com/apiHelp/methods) to fetch the problem catalog and check submissions for that handle. Your Codeforces login happens on Codeforces. You can use rusHour without supplying any API keys.
+rusHour reads your signed-in Codeforces handle from the page header. It uses the [public Codeforces API](https://codeforces.com/apiHelp/methods) to fetch the problem catalog, check submissions, and look up ratings and recent rated contests for that handle. Your Codeforces login happens on Codeforces. You can use rusHour without supplying any API keys.
 
 The extension uses Chrome's `storage` permission for local settings and history, `alarms` for verdict checks, and `scripting` to detect the signed-in handle on Codeforces tabs. Its website access is limited to `https://codeforces.com/*`.
 
