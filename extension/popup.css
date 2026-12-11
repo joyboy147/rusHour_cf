@@ -88,8 +88,10 @@ button:disabled { background: var(--disabled-bg); color: var(--disabled-ink); cu
 .problem-verdict.solved { color: var(--solved); font-weight: 750; }
 #session-actions, #reset { margin-top: 10px; }
 #status { color: var(--muted); margin-top: 8px; font-size: 12px; overflow-wrap: anywhere; }
-#history-toggle, #export-history, #preferences-toggle { min-height: 28px; padding: 4px 8px; font-size: 12px; }
+#history-toggle, #export-history, #import-history, #preferences-toggle { min-height: 28px; padding: 4px 8px; font-size: 12px; }
 .history-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.history-actions { display: flex; gap: 6px; }
+#history-status:not(:empty) { margin-top: 8px; color: var(--muted); }
 #export-history:disabled { opacity: .55; }
 #history-panel { padding-top: 10px; }
 #history-title { font-size: 15px; }

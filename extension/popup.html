@@ -77,8 +77,13 @@
     <section id="history-panel" aria-labelledby="history-title" hidden>
       <div class="history-heading">
         <h2 id="history-title">Session history</h2>
-        <button id="export-history" class="secondary" type="button" disabled>Export JSON</button>
+        <div class="history-actions">
+          <button id="import-history" class="secondary" type="button">Import JSON</button>
+          <button id="export-history" class="secondary" type="button" disabled>Export JSON</button>
+        </div>
       </div>
+      <input id="history-file" type="file" accept=".json,application/json" hidden>
+      <p id="history-status" role="status"></p>
       <p id="history-empty">Completed sessions will appear here.</p>
       <ol id="history-list"></ol>
     </section>

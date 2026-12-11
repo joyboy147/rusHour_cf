@@ -33,6 +33,9 @@ const historyPanel = document.querySelector("#history-panel");
 const historyEmpty = document.querySelector("#history-empty");
 const historyList = document.querySelector("#history-list");
 const exportHistory = document.querySelector("#export-history");
+const importHistory = document.querySelector("#import-history");
+const historyFile = document.querySelector("#history-file");
+const historyStatus = document.querySelector("#history-status");
 const comparison = document.querySelector("#comparison");
 const comparisonBaseline = document.querySelector("#comparison-baseline");
 const comparisonChanges = document.querySelector("#comparison-changes");
@@ -176,6 +179,29 @@ exportHistory.addEventListener("click", () => {
   link.download = `rusHour-history-${exportedAt.slice(0, 10)}.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+importHistory.addEventListener("click", () => historyFile.click());
+historyFile.addEventListener("change", async () => {
+  const [file] = historyFile.files;
+  historyFile.value = "";
+  if (!file) return;
+  importHistory.disabled = true;
+  historyStatus.textContent = "Importing history…";
+  try {
+    const response = await chrome.runtime.sendMessage({ type: "import-history", text: await file.text() });
+    if (!response?.ok) {
+      historyStatus.textContent = response?.error || "Couldn’t import history.";
+      return;
+    }
+    const { added, skipped } = response;
+    historyStatus.textContent = `Imported ${added} ${added === 1 ? "session" : "sessions"}.` +
+      (skipped ? ` Skipped ${skipped} ${skipped === 1 ? "duplicate" : "duplicates"}.` : "");
+  } catch {
+    historyStatus.textContent = "Couldn’t read or import this file.";
+  } finally {
+    importHistory.disabled = false;
+  }
 });
 
 function renderComparison(current) {

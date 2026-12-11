@@ -14,7 +14,7 @@ Pick a rating range, a problem count, and a time limit. rusHour selects problems
 - Session pace, calculated as elapsed time divided by problems solved.
 - A post-session comparison with your most recent session for the same account, rating range, problem count, and time limit.
 - A History chart showing submissions, accepted submissions, and unique solves over time. It shows the share of submissions accepted and how many problems you attempted.
-- A JSON export of completed sessions from **History**.
+- JSON export and import of completed sessions from **History**.
 
 ## Install from source
 
@@ -34,7 +34,7 @@ rusHour reads your signed-in Codeforces handle from the page header. It uses the
 
 The extension uses Chrome's `storage` permission for local settings and history, `alarms` for verdict checks, and `scripting` to detect the signed-in handle on Codeforces tabs. Its website access is limited to `https://codeforces.com/*`.
 
-Session history lives in `chrome.storage.local` in your Chrome profile. **History → Export JSON** saves a separate copy with handles, timestamps, and practice stats. Keep exported files private if you do not want to share that information. [Chrome extension storage documentation](https://developer.chrome.com/docs/extensions/reference/api/storage#storage_areas)
+Session history lives in `chrome.storage.local` in your Chrome profile. **History → Export JSON** saves a separate copy with handles, timestamps, and practice stats. Use **History → Import JSON** on the new device or profile to merge the backup into your history. rusHour skips duplicate sessions. Keep exported files private if you do not want to share that information. [Chrome extension storage documentation](https://developer.chrome.com/docs/extensions/reference/api/storage#storage_areas)
 
 ## Contribute
 

@@ -1,5 +1,5 @@
 import { pickProblems, scoreSession, validateSettings } from "./session.js";
-import { recordSession } from "./history.js";
+import { mergeHistory, parseHistoryExport, recordSession } from "./history.js";
 import { recommendSession } from "./recommendation.js";
 
 const storage = chrome.storage.local;
@@ -131,10 +131,17 @@ async function preserveFinishedSession(session, history) {
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.url !== chrome.runtime.getURL("popup.html")) return false;
-  const { type, settings, sessionStart, handle } = message;
-  if (!["start", "sync", "stop", "reset", "recommend"].includes(type)) return false;
+  const { type, settings, sessionStart, handle, text } = message;
+  if (!["start", "sync", "stop", "reset", "recommend", "import-history"].includes(type)) return false;
   enqueue(async () => {
-    if (type === "recommend") return getRecommendation(handle);
+    if (type === "recommend") return { recommendation: await getRecommendation(handle) };
+    if (type === "import-history") {
+      const imported = parseHistoryExport(text);
+      const { session, history = [] } = await storage.get(["session", "history"]);
+      const merged = mergeHistory(recordSession(history, session), imported);
+      if (merged.added) await storage.set({ history: merged.history });
+      return { added: merged.added, skipped: merged.skipped };
+    }
     if (type === "start") return startSession(settings);
     if (type === "reset") {
       const { session, history = [] } = await storage.get(["session", "history"]);
@@ -145,7 +152,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       return;
     }
     return pollSession({ stop: type === "stop", sessionStart });
-  }).then(recommendation => respond(type === "recommend" ? { ok: true, recommendation } : { ok: true }), error => respond({ ok: false, error: error.message }));
+  }).then(payload => respond({ ok: true, ...payload }), error => respond({ ok: false, error: error.message }));
   return true;
 });
 
