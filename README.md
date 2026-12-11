@@ -2,7 +2,7 @@
 
 <img src="extension/icons/rhr-64.png" width="48" height="48" alt="rusHour stopwatch">
 
-**Get faster at solving Codeforces problems.** rusHour is a Chrome extension that helps you build speed through timed practice and track your pace and accuracy across sessions.
+**Get faster at solving Codeforces problems.** rusHour is a browser extension that helps you build speed through timed practice and track your pace and accuracy across sessions.
 
 Pick a rating range, a problem count, and a time limit. rusHour selects problems you have yet to solve and keeps the countdown visible while you practice.
 
@@ -28,13 +28,15 @@ Use **Check verdicts** to refresh the results. rusHour also checks periodically 
 
 Open **Settings** to switch between light and dark mode or hide the Codeforces sidebar timer. The popup countdown stays available during practice.
 
+For Firefox 140 or later, see the [local Firefox build instructions](CONTRIBUTING.md#build-and-test-browser-packages).
+
 ## Data and permissions
 
 rusHour reads your signed-in Codeforces handle from the page header. It uses the [public Codeforces API](https://codeforces.com/apiHelp/methods) to fetch the problem catalog, check submissions, and look up ratings and recent rated contests for that handle. Your Codeforces login happens on Codeforces. You can use rusHour without supplying any API keys.
 
-The extension uses Chrome's `storage` permission for local settings and history, `alarms` for verdict checks, and `scripting` to detect the signed-in handle on Codeforces tabs. Its website access is limited to `https://codeforces.com/*`.
+The extension uses `storage` for local settings and history, `alarms` for verdict checks, and `scripting` to detect the signed-in handle on Codeforces tabs. Its website access is limited to `https://codeforces.com/*`. See the [privacy policy](PRIVACY.md) for details.
 
-Session history lives in `chrome.storage.local` in your Chrome profile. **History → Export JSON** saves a separate copy with handles, timestamps, and practice stats. Use **History → Import JSON** on the new device or profile to merge the backup into your history. rusHour skips duplicate sessions. Keep exported files private if you do not want to share that information. [Chrome extension storage documentation](https://developer.chrome.com/docs/extensions/reference/api/storage#storage_areas)
+Session history lives in the extension's local storage in your browser profile. **History → Export JSON** saves a separate copy with handles, timestamps, and practice stats. Use **History → Import JSON** on the new device or profile to merge the backup into your history. rusHour skips duplicate sessions. Keep exported files private if you do not want to share that information.
 
 ## Contribute
 

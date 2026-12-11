@@ -22,6 +22,12 @@ git diff --check
 
 After reloading, test the affected flow in Chrome. For session changes, try one small practice session and check the countdown, verdict updates, and results. For History changes, check empty history, a completed session, and an older entry without a submission timeline. For UI changes, check the popup at its normal size.
 
+## Build and test browser packages
+
+Run `python3 tools/package-extension.py` from the repository root to create the Chrome and Firefox ZIP files in `dist/`. The Chrome package uses an extension service worker. The Firefox package uses an event page with the same background code.
+
+To test on Firefox 140 or later, extract the Firefox ZIP, open `about:debugging#/runtime/this-firefox`, select **Load Temporary Add-on**, and choose the extracted `manifest.json`. For Chrome, load the source directory or the extracted Chrome ZIP as an unpacked extension.
+
 ## Open a pull request
 
 1. Fork the repository and create a branch for one focused change.

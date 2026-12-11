@@ -98,6 +98,10 @@ button:disabled { background: var(--disabled-bg); color: var(--disabled-ink); cu
 #history-empty { margin-top: 6px; color: var(--muted); }
 #history-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 390px; overflow-y: auto; }
 #history-list > li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+#history-pagination { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
+#history-pagination button { min-height: 28px; padding: 4px 8px; font-size: 12px; }
+#history-pagination button:disabled { opacity: .55; }
+#history-range { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 #comparison { padding: 8px 0; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
 #history-list time, #comparison h3 { font-weight: 700; font-size: 12px; }
 #history-list li p:first-of-type { color: var(--muted); font-size: 11px; }

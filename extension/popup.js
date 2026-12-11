@@ -2,6 +2,8 @@ import { findAccountHandle } from "./handle.js";
 import { finishReason, paceSeconds, previousMatch, recordSession, summarizeSession } from "./history.js";
 import { attemptTotals, progressChart } from "./chart.js";
 
+const extensionApi = globalThis.browser ?? globalThis.chrome;
+
 const setup = document.querySelector("#setup");
 const recommendationPanel = document.querySelector("#recommendation");
 const recommendationLoad = document.querySelector("#recommendation-load");
@@ -33,6 +35,10 @@ const preferencesStatus = document.querySelector("#preferences-status");
 const historyPanel = document.querySelector("#history-panel");
 const historyEmpty = document.querySelector("#history-empty");
 const historyList = document.querySelector("#history-list");
+const historyPagination = document.querySelector("#history-pagination");
+const historyPrevious = document.querySelector("#history-previous");
+const historyNext = document.querySelector("#history-next");
+const historyRange = document.querySelector("#history-range");
 const exportHistory = document.querySelector("#export-history");
 const importHistory = document.querySelector("#import-history");
 const historyFile = document.querySelector("#history-file");
@@ -45,6 +51,8 @@ const sessionDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", ti
 let session;
 let history = [];
 let viewingHistory = false;
+const historyPageSize = 20;
+let historyPage = 0;
 let viewingPreferences = false;
 const preferences = { theme: "light", showPageTimer: true };
 const changedPreferences = new Set();
@@ -75,7 +83,7 @@ async function fillAccountHandle() {
 
   let checkContests = false;
   try {
-    const response = await chrome.runtime.sendMessage({ type: "recommend", handle });
+    const response = await extensionApi.runtime.sendMessage({ type: "recommend", handle });
     if (check !== accountCheck || session) return;
     recommendation = response?.recommendation;
     checkContests = Boolean(recommendation && response.checkContests);
@@ -87,7 +95,7 @@ async function fillAccountHandle() {
   render();
   if (!checkContests) return;
 
-  const refined = await chrome.runtime.sendMessage({ type: "recommend-contests", handle }).catch(() => null);
+  const refined = await extensionApi.runtime.sendMessage({ type: "recommend-contests", handle }).catch(() => null);
   if (check !== accountCheck || session) return;
   recommendation = refined?.recommendation ?? recommendation;
   checkingContests = false;
@@ -134,9 +142,18 @@ function completedSessions() {
 
 function renderHistory() {
   const sessions = completedSessions();
+  const pageCount = Math.ceil(sessions.length / historyPageSize);
+  historyPage = Math.max(0, Math.min(historyPage, pageCount - 1));
+  const first = historyPage * historyPageSize;
+  const end = Math.min(first + historyPageSize, sessions.length);
   historyEmpty.hidden = sessions.length > 0;
   exportHistory.disabled = sessions.length === 0;
-  historyList.replaceChildren(...sessions.map((item, index) => {
+  historyPagination.hidden = pageCount <= 1;
+  historyPrevious.disabled = historyPage === 0;
+  historyNext.disabled = historyPage >= pageCount - 1;
+  historyRange.textContent = sessions.length ? `${first + 1}–${end} of ${sessions.length}` : "";
+  historyList.start = first + 1;
+  historyList.replaceChildren(...sessions.slice(first, end).map((item, index) => {
     const { handle, minRating, maxRating, count, minutes } = item.settings;
     const row = document.createElement("li");
     const date = document.createElement("time");
@@ -171,7 +188,7 @@ function renderHistory() {
         details.append(chart, legend, caption);
       };
       details.addEventListener("toggle", draw);
-      details.open = index === 0;
+      details.open = first === 0 && index === 0;
       row.append(details);
       draw();
     } else {
@@ -183,6 +200,15 @@ function renderHistory() {
     return row;
   }));
 }
+
+function changeHistoryPage(direction) {
+  historyPage += direction;
+  renderHistory();
+  historyList.scrollTop = 0;
+}
+
+historyPrevious.addEventListener("click", () => changeHistoryPage(-1));
+historyNext.addEventListener("click", () => changeHistoryPage(1));
 
 exportHistory.addEventListener("click", () => {
   const sessions = completedSessions();
@@ -205,7 +231,7 @@ historyFile.addEventListener("change", async () => {
   importHistory.disabled = true;
   historyStatus.textContent = "Importing history…";
   try {
-    const response = await chrome.runtime.sendMessage({ type: "import-history", text: await file.text() });
+    const response = await extensionApi.runtime.sendMessage({ type: "import-history", text: await file.text() });
     if (!response?.ok) {
       historyStatus.textContent = response?.error || "Couldn’t import history.";
       return;
@@ -402,7 +428,7 @@ async function send(type, settings) {
   message = "";
   render();
   try {
-    const response = await chrome.runtime.sendMessage({ type, settings, sessionStart: session?.startedAt });
+    const response = await extensionApi.runtime.sendMessage({ type, settings, sessionStart: session?.startedAt });
     if (!response?.ok) message = response?.error || "The extension couldn’t complete that action.";
   } catch {
     message = "Couldn’t reach the extension. Try reopening the popup.";
@@ -435,7 +461,7 @@ async function savePreference(key, value) {
   themeInput.disabled = pageTimerInput.disabled = true;
   preferencesStatus.textContent = "";
   try {
-    await chrome.storage.local.set({ [key]: value });
+    await extensionApi.storage.local.set({ [key]: value });
     preferences[key] = value;
   } catch {
     preferencesStatus.textContent = "Couldn’t save this setting. Try again.";
@@ -456,11 +482,15 @@ preferencesToggle.addEventListener("click", () => {
 historyToggle.addEventListener("click", () => {
   if (session && !session.finishedAt) return;
   viewingHistory = !viewingHistory;
+  if (viewingHistory) {
+    historyPage = 0;
+    historyList.scrollTop = 0;
+  }
   historyToggle.textContent = viewingHistory ? "Back" : "History";
   historyToggle.setAttribute("aria-expanded", String(viewingHistory));
   render();
 });
-chrome.storage.onChanged.addListener((changes, area) => {
+extensionApi.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   for (const key of Object.keys(preferences)) {
     if (!changes[key]) continue;
@@ -475,7 +505,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes.session && !session) void fillAccountHandle();
 });
 
-const saved = await chrome.storage.local.get(["session", "settings", "history", ...Object.keys(preferences)]);
+const saved = await extensionApi.storage.local.get(["session", "settings", "history", ...Object.keys(preferences)]);
 for (const key of Object.keys(preferences)) {
   if (!changedPreferences.has(key)) preferences[key] = saved[key];
 }

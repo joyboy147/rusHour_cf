@@ -1,3 +1,5 @@
+const extensionApi = globalThis.browser ?? globalThis.chrome;
+
 // Chrome serializes this function before running it in the Codeforces tab.
 export function readAccountHandle() {
   if (location.origin !== "https://codeforces.com") return null;
@@ -12,12 +14,12 @@ export function readAccountHandle() {
 }
 
 export async function findAccountHandle() {
-  const tabs = await chrome.tabs.query({ url: "https://codeforces.com/*" });
+  const tabs = await extensionApi.tabs.query({ url: "https://codeforces.com/*" });
   tabs.sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0));
   for (const tab of tabs) {
     if (tab.id == null || tab.discarded) continue;
     try {
-      const [injection] = await chrome.scripting.executeScript({
+      const [injection] = await extensionApi.scripting.executeScript({
         target: { tabId: tab.id },
         func: readAccountHandle
       });

@@ -3,7 +3,9 @@ import { mergeHistory, parseHistoryExport, recordSession } from "./history.js";
 import { practiceHistory, recommendSession } from "./recommendation.js";
 import { calibrateFromContests, contestPractice, contestSubmissionLimit } from "./contest-practice.js";
 
-const storage = chrome.storage.local;
+const extensionApi = globalThis.browser ?? globalThis.chrome;
+
+const storage = extensionApi.storage.local;
 const pollAlarm = "check-submissions";
 const cacheAge = 24 * 60 * 60 * 1000;
 let queue = Promise.resolve();
@@ -115,8 +117,8 @@ async function getContestRecommendation(handle) {
 }
 
 async function ensureAlarm() {
-  if (!await chrome.alarms.get(pollAlarm)) {
-    await chrome.alarms.create(pollAlarm, { periodInMinutes: 0.5 });
+  if (!await extensionApi.alarms.get(pollAlarm)) {
+    await extensionApi.alarms.create(pollAlarm, { periodInMinutes: 0.5 });
   }
 }
 
@@ -166,7 +168,7 @@ async function pollSession({ stop = false, automatic = false, sessionStart } = {
     await storage.set({ session: { ...session, syncError: error.message } });
     return;
   }
-  await chrome.alarms.clear(pollAlarm);
+  await extensionApi.alarms.clear(pollAlarm);
 }
 
 async function preserveFinishedSession(session, history) {
@@ -174,8 +176,8 @@ async function preserveFinishedSession(session, history) {
   if (next !== history) await storage.set({ history: next });
 }
 
-chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  if (sender.url !== chrome.runtime.getURL("popup.html")) return false;
+extensionApi.runtime.onMessage.addListener((message, sender, respond) => {
+  if (sender.url !== extensionApi.runtime.getURL("popup.html")) return false;
   const { type, settings, sessionStart, handle, text } = message;
   if (type === "recommend-contests") {
     getContestRecommendation(handle).then(
@@ -208,7 +210,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   return true;
 });
 
-chrome.alarms.onAlarm.addListener(alarm => {
+extensionApi.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === pollAlarm) enqueue(() => pollSession({ automatic: true })).catch(console.error);
 });
 
@@ -219,5 +221,5 @@ async function resumeSession() {
   else await pollSession({ automatic: true });
 }
 
-chrome.runtime.onStartup.addListener(() => enqueue(resumeSession).catch(console.error));
-chrome.runtime.onInstalled.addListener(() => enqueue(resumeSession).catch(console.error));
+extensionApi.runtime.onStartup.addListener(() => enqueue(resumeSession).catch(console.error));
+extensionApi.runtime.onInstalled.addListener(() => enqueue(resumeSession).catch(console.error));

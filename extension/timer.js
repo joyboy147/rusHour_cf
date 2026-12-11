@@ -1,4 +1,5 @@
 (() => {
+  const extensionApi = globalThis.browser ?? globalThis.chrome;
   const state = {};
   const stateKeys = ["session", "showPageTimer", "theme"];
   const receivedUpdates = new Set();
@@ -115,7 +116,7 @@
     if (clock.textContent !== remaining) clock.textContent = remaining;
   }
 
-  chrome.storage.onChanged.addListener((changes, area) => {
+  extensionApi.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     for (const key of stateKeys) {
       if (!changes[key]) continue;
@@ -126,7 +127,7 @@
     if (changes.session || changes.showPageTimer) draw();
     if (changes.theme) applyTheme();
   });
-  chrome.storage.local.get(stateKeys).then(saved => {
+  extensionApi.storage.local.get(stateKeys).then(saved => {
     for (const key of stateKeys) {
       if (!receivedUpdates.has(key)) state[key] = saved[key];
     }

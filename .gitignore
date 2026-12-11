@@ -13,6 +13,7 @@ client_secret*.json
 *.pfx
 
 # Local browser profiles, generated archives, and practice exports
+/dist/
 chrome-profile/
 chrome-profile-*/
 rusHour-history-*.json
