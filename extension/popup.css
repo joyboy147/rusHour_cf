@@ -57,6 +57,7 @@ button { min-height: 36px; padding: 7px 9px; color: var(--primary-ink); backgrou
 button:hover:not(:disabled) { border-color: var(--ink); }
 button.secondary { color: var(--ink); background: transparent; border-color: var(--control-border); font-weight: 650; }
 button.secondary:hover:not(:disabled) { background: var(--secondary-hover); border-color: var(--ink); }
+button.secondary[aria-expanded="true"] { background: var(--secondary-hover); border-color: var(--ink); color: var(--orange); }
 button:disabled { background: var(--disabled-bg); color: var(--disabled-ink); cursor: default; }
 #start, #reset { width: 100%; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
