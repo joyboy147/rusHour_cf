@@ -10,6 +10,7 @@
   <header class="brand">
     <img src="icons/rhr-64.png" width="32" height="32" alt="">
     <h1>rusHour</h1>
+    <button id="analytics-toggle" class="secondary" type="button" aria-controls="analytics-panel" aria-expanded="false">Analytics</button>
     <button id="history-toggle" class="secondary" type="button" aria-controls="history-panel" aria-expanded="false">History</button>
     <button id="preferences-toggle" class="secondary" type="button" aria-controls="preferences-panel" aria-expanded="false">Settings</button>
   </header>
@@ -107,6 +108,22 @@
         <input id="show-page-timer" type="checkbox" checked>
       </div>
       <p id="preferences-status" role="status"></p>
+    </section>
+    <section id="analytics-panel" aria-labelledby="analytics-title" hidden>
+      <div class="analytics-heading">
+        <h2 id="analytics-title">Performance radar</h2>
+        <select id="analytics-range" aria-label="Time range">
+          <option value="7">Last 7 days</option>
+          <option value="30" selected>Last 30 days</option>
+          <option value="90">Last 90 days</option>
+          <option value="all">All time</option>
+        </select>
+      </div>
+      <p id="analytics-empty" hidden>Complete 3+ sessions to see your radar.</p>
+      <div id="analytics-score" class="analytics-score" hidden></div>
+      <div id="analytics-chart"></div>
+      <ul id="analytics-legend" class="plot-legend"></ul>
+      <div id="analytics-trend" class="analytics-trend" hidden></div>
     </section>
     <p id="status" role="status" hidden></p>
   </main>

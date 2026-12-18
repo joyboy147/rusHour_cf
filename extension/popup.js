@@ -1,6 +1,6 @@
 import { findAccountHandle } from "./handle.js";
-import { finishReason, paceSeconds, previousMatch, recordSession, summarizeSession } from "./history.js";
-import { attemptTotals, progressChart } from "./chart.js";
+import { finishReason, paceSeconds, previousMatch, recordSession, summarizeSession, aggregateHistory, calculateScore, getScoreTrend } from "./history.js";
+import { attemptTotals, progressChart, radarChart, scoreTrendChart } from "./chart.js";
 
 const extensionApi = globalThis.browser ?? globalThis.chrome;
 
@@ -46,6 +46,14 @@ const historyStatus = document.querySelector("#history-status");
 const comparison = document.querySelector("#comparison");
 const comparisonBaseline = document.querySelector("#comparison-baseline");
 const comparisonChanges = document.querySelector("#comparison-changes");
+const analyticsToggle = document.querySelector("#analytics-toggle");
+const analyticsPanel = document.querySelector("#analytics-panel");
+const analyticsRange = document.querySelector("#analytics-range");
+const analyticsEmpty = document.querySelector("#analytics-empty");
+const analyticsChart = document.querySelector("#analytics-chart");
+const analyticsLegend = document.querySelector("#analytics-legend");
+const analyticsScore = document.querySelector("#analytics-score");
+const analyticsTrend = document.querySelector("#analytics-trend");
 const sessionDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 let session;
@@ -54,6 +62,7 @@ let viewingHistory = false;
 const historyPageSize = 20;
 let historyPage = 0;
 let viewingPreferences = false;
+let viewingAnalytics = false;
 const preferences = { theme: "light", showPageTimer: true };
 const changedPreferences = new Set();
 let busy = false;
@@ -210,6 +219,117 @@ function changeHistoryPage(direction) {
 historyPrevious.addEventListener("click", () => changeHistoryPage(-1));
 historyNext.addEventListener("click", () => changeHistoryPage(1));
 
+async function renderAnalytics() {
+  const sessions = completedSessions();
+  const rangeDays = analyticsRange.value === "all" ? "all" : Number(analyticsRange.value);
+  const { metrics, seriesData } = aggregateHistory(sessions, session?.finishedAt ? summarizeSession(session) : null, rangeDays);
+
+  const validSessions = sessions.filter(s => s.finishedAt && s.solved > 0);
+  const hasData = validSessions.length >= 3;
+  analyticsEmpty.hidden = hasData;
+  analyticsChart.replaceChildren();
+  analyticsLegend.replaceChildren();
+  analyticsScore.hidden = !hasData;
+  analyticsTrend.hidden = true;
+  analyticsTrend.replaceChildren();
+
+  if (!hasData) return;
+
+  // Radar chart
+  const { chart, series } = radarChart(metrics, { series: seriesData });
+  analyticsChart.appendChild(chart);
+
+  analyticsLegend.replaceChildren(...series.map(({ name, label, color, dash, visible }) => {
+    const li = document.createElement("li");
+    li.className = `legend-${name} ${visible ? "" : "legend-hidden"}`;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("aria-pressed", String(visible));
+    btn.style.setProperty("--legend-color", color);
+    btn.textContent = label;
+    btn.addEventListener("click", () => toggleSeries(chart, name, btn));
+    btn.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleSeries(chart, name, btn); }
+    });
+    li.appendChild(btn);
+    return li;
+  }));
+
+  chart.addEventListener("mousemove", e => showTooltip(e, chart));
+  chart.addEventListener("mouseleave", hideTooltip);
+  chart.addEventListener("focusin", e => showTooltip(e, chart));
+  chart.addEventListener("focusout", hideTooltip);
+
+  // Score card
+  const currentSeries = seriesData.find(s => s.name === "current");
+  if (currentSeries) {
+    const pacePct = currentSeries.data.speed;
+    const accPct = currentSeries.data.accuracy;
+    const score = calculateScore(pacePct, accPct);
+    const bestSeries = seriesData.find(s => s.name === "best");
+    const bestScore = bestSeries ? calculateScore(bestSeries.data.speed, bestSeries.data.accuracy) : score;
+    const medianSeries = seriesData.find(s => s.name === "median");
+    const medianScore = medianSeries ? calculateScore(medianSeries.data.speed, medianSeries.data.accuracy) : score;
+    const delta = score - medianScore;
+    const deltaClass = delta >= 0 ? "score-up" : "score-down";
+    const deltaSign = delta >= 0 ? "+" : "";
+    analyticsScore.innerHTML = `
+      <div class="score-row">
+        <div class="score-main">
+          <span class="score-label">Your Score</span>
+          <span class="score-value">${score}</span>
+        </div>
+        <span class="score-delta ${deltaClass}">${deltaSign}${delta} vs median</span>
+        <span class="score-best">Best: ${bestScore}</span>
+      </div>
+    `;
+  }
+
+  // Trend line chart
+  const trendData = await getScoreTrend(validSessions, rangeDays);
+  if (trendData.length >= 2) {
+    analyticsTrend.hidden = false;
+    const { chart: trendChart } = scoreTrendChart(trendData);
+    analyticsTrend.appendChild(trendChart);
+  }
+}
+
+function toggleSeries(chart, name, btn) {
+  const visible = btn.getAttribute("aria-pressed") === "true";
+  btn.setAttribute("aria-pressed", String(!visible));
+  btn.closest("li").classList.toggle("legend-hidden", visible);
+  chart.querySelectorAll(`.radar-series--${name}, .radar-vertex--${name}`)
+    .forEach(el => el.style.display = visible ? "none" : "");
+}
+
+let tooltipEl = null;
+function showTooltip(event, chart) {
+  const vertex = event.target.closest(".radar-vertex");
+  if (!vertex) return;
+  const axis = vertex.dataset.axis;
+  const value = Number(vertex.dataset.value);
+  const series = vertex.dataset.series;
+  const percentile = Math.round(value * 100);
+  const labels = { speed: "Speed", accuracy: "Accuracy", consistency: "Consistency", endurance: "Endurance", volume: "Volume", recovery: "Recovery" };
+  const seriesLabels = { current: "This session", median: "Your median", best: "Personal best" };
+  if (!tooltipEl) {
+    tooltipEl = document.createElement("div");
+    tooltipEl.id = "radar-tooltip";
+    tooltipEl.role = "tooltip";
+    tooltipEl.setAttribute("aria-live", "polite");
+    document.body.appendChild(tooltipEl);
+  }
+  tooltipEl.innerHTML = `<strong>${labels[axis]}</strong><br>${seriesLabels[series]}<br><span style="font-variant-numeric: tabular-nums;">${percentile}th percentile</span>`;
+  const rect = chart.getBoundingClientRect();
+  tooltipEl.style.left = `${event.clientX + 12}px`;
+  tooltipEl.style.top = `${event.clientY - 8}px`;
+  tooltipEl.hidden = false;
+}
+
+function hideTooltip() {
+  if (tooltipEl) tooltipEl.hidden = true;
+}
+
 exportHistory.addEventListener("click", () => {
   const sessions = completedSessions();
   if (!sessions.length) return;
@@ -330,19 +450,25 @@ function updateClock() {
 
 function render() {
   const active = Boolean(session && !session.finishedAt);
-  if (active && viewingHistory) {
+  if (active && (viewingHistory || viewingAnalytics)) {
     viewingHistory = false;
+    viewingAnalytics = false;
     historyToggle.textContent = "History";
     historyToggle.setAttribute("aria-expanded", "false");
+    analyticsToggle.textContent = "Analytics";
+    analyticsToggle.setAttribute("aria-expanded", "false");
   }
-  historyToggle.hidden = active || viewingPreferences;
+  historyToggle.hidden = active || viewingPreferences || viewingAnalytics;
+  analyticsToggle.hidden = active || viewingPreferences || viewingHistory;
   preferencesPanel.hidden = !viewingPreferences;
+  analyticsPanel.hidden = !viewingAnalytics;
   comparison.hidden = !session?.finishedAt;
-  setup.hidden = Boolean(session) || viewingHistory || viewingPreferences;
+  setup.hidden = Boolean(session) || viewingHistory || viewingPreferences || viewingAnalytics;
   if (!setup.hidden) renderRecommendation();
-  sessionPanel.hidden = !session || viewingHistory || viewingPreferences;
-  historyPanel.hidden = !viewingHistory || viewingPreferences;
+  sessionPanel.hidden = !session || viewingHistory || viewingPreferences || viewingAnalytics;
+  historyPanel.hidden = !viewingHistory || viewingPreferences || viewingAnalytics;
   if (!historyPanel.hidden) renderHistory();
+  if (!analyticsPanel.hidden) renderAnalytics();
   start.disabled = busy || !handle;
   account.textContent = checkingAccount ? "Checking for a signed-in tab…" :
     handle ? `Signed in as ${handle}` : "Sign in, then reopen rusHour.";
@@ -351,7 +477,7 @@ function render() {
   for (const button of [sync, stop, reset]) button.disabled = busy;
   status.textContent = message || session?.syncError ||
     (session?.pending ? "Codeforces is still judging one or more submissions." : "");
-  status.hidden = viewingHistory || viewingPreferences || !status.textContent;
+  status.hidden = viewingHistory || viewingPreferences || viewingAnalytics || !status.textContent;
   if (!session) return;
 
   updateClock();
@@ -489,6 +615,16 @@ historyToggle.addEventListener("click", () => {
   historyToggle.textContent = viewingHistory ? "Back" : "History";
   historyToggle.setAttribute("aria-expanded", String(viewingHistory));
   render();
+});
+analyticsToggle.addEventListener("click", () => {
+  if (session && !session.finishedAt) return;
+  viewingAnalytics = !viewingAnalytics;
+  analyticsToggle.textContent = viewingAnalytics ? "Back" : "Analytics";
+  analyticsToggle.setAttribute("aria-expanded", String(viewingAnalytics));
+  render();
+});
+analyticsRange.addEventListener("change", () => {
+  if (!analyticsPanel.hidden) renderAnalytics();
 });
 extensionApi.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
