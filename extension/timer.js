@@ -12,16 +12,6 @@
   let pinnedSidebar;
   let sidebarStyles;
 
-  const dockStyles = {
-    position: "sticky", top: "8px", maxHeight: "calc(100dvh - 16px)", overflowY: "auto"
-  };
-
-  function restoreSidebar() {
-    if (!pinnedSidebar) return;
-    Object.assign(pinnedSidebar.style, sidebarStyles);
-    pinnedSidebar = sidebarStyles = undefined;
-  }
-
   function placeTimer() {
     if (!host) return;
     const column = sidebar?.getBoundingClientRect();
@@ -29,23 +19,16 @@
     const usable = column?.width >= 200 && column.left >= 0 && column.right <= viewportWidth + 1 &&
       getComputedStyle(sidebar).visibility === "visible";
     if (usable) {
-      if (!pinnedSidebar) {
-        pinnedSidebar = sidebar;
-        sidebarStyles = Object.fromEntries(Object.keys(dockStyles).map(key => [key, sidebar.style[key]]));
-        Object.assign(sidebar.style, dockStyles);
-      }
-      host.style.width = "100%";
+      Object.assign(host.style, { position: "static", width: "100%" });
       if (host.parentNode !== sidebar) sidebar.prepend(host);
-      return;
+    } else {
+      Object.assign(host.style, { position: "sticky", width: "fit-content" });
+      const content = document.getElementById("pageContent") ?? document.querySelector("main");
+      const header = document.getElementById("header");
+      if (content && host.parentNode !== content) content.prepend(host);
+      else if (!content && header && header.nextSibling !== host) header.after(host);
+      else if (host.parentNode === sidebar || !host.isConnected) document.body.prepend(host);
     }
-
-    restoreSidebar();
-    host.style.width = "fit-content";
-    const content = document.getElementById("pageContent") ?? document.querySelector("main");
-    const header = document.getElementById("header");
-    if (content && host.parentNode !== content) content.prepend(host);
-    else if (!content && header && header.nextSibling !== host) header.after(host);
-    else if (host.parentNode === sidebar || !host.isConnected) document.body.prepend(host);
   }
 
   function mountTimer() {
@@ -105,7 +88,6 @@
         clearInterval(interval);
         window.removeEventListener("resize", placeTimer);
       }
-      restoreSidebar();
       host = badge = clock = interval = sidebar = undefined;
       return;
     }

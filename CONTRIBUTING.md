@@ -28,6 +28,12 @@ Run `python3 tools/package-extension.py` from the repository root to create the 
 
 To test on Firefox 140 or later, extract the Firefox ZIP, open `about:debugging#/runtime/this-firefox`, select **Load Temporary Add-on**, and choose the extracted `manifest.json`. For Chrome, load the source directory or the extracted Chrome ZIP as an unpacked extension.
 
+## Automated packaging and releases
+
+The **Package extension** workflow runs the syntax checks, tests, and packaging script on pull requests and pushes to `main`. Download the ZIP files from the run's **Artifacts** section.
+
+To publish a release, a maintainer pushes a tag from `main`, such as `v0.1.1`. The workflow writes that version into the packaged manifest and creates a GitHub Release with both ZIP files attached. The `version` in the repository's `extension/manifest.json` stays unchanged.
+
 ## Open a pull request
 
 1. Fork the repository and create a branch for one focused change.
