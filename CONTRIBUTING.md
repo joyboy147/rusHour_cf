@@ -32,7 +32,7 @@ To test on Firefox 140 or later, extract the Firefox ZIP, open `about:debugging#
 
 The **Package extension** workflow runs the syntax checks, tests, and packaging script on pull requests and pushes to `main`. Download the ZIP files from the run's **Artifacts** section.
 
-To publish a release, a maintainer updates `version` in `extension/manifest.json`, merges that change, and pushes a matching tag from `main`, such as `v0.1.0` for version `0.1.0`. The workflow creates a GitHub Release with both ZIP files attached.
+To publish a release, a maintainer pushes a tag from `main`, such as `v0.1.1`. The workflow writes that version into the packaged manifest and creates a GitHub Release with both ZIP files attached. The `version` in the repository's `extension/manifest.json` stays unchanged.
 
 ## Open a pull request
 
