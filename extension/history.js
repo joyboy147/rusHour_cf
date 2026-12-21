@@ -108,7 +108,7 @@ export function calculateScore(pacePercentile, accuracyPercentile) {
   // Composite score: centered at 1000, weighted toward accuracy
   // pacePercentile: 0=slowest, 1=fastest (already inverted)
   // accuracyPercentile: 0=worst, 1=best
-  return Math.round(1000 + 200 * (accuracyPercentile - 0.5) - 100 * (pacePercentile - 0.5));
+  return Math.round(1000 + 200 * (accuracyPercentile - 0.5) + 100 * (pacePercentile - 0.5));
 }
 
 export async function getScoreTrend(history, rangeDays = "all") {
@@ -145,11 +145,37 @@ export async function getScoreTrend(history, rangeDays = "all") {
 }
 
 function percentileRank(value, allValues, invert = false) {
-  if (allValues.length === 0) return 0.5;
-  const sorted = [...allValues].sort((a, b) => a - b);
-  const rank = sorted.findIndex(v => v >= value);
-  const pct = rank === -1 ? 1 : rank / (sorted.length - 1 || 1);
+  if (allValues.length < 2) return 0.5;
+  // Tied values share the middle of their positions.
+  const below = allValues.filter(v => v < value).length;
+  const equal = allValues.filter(v => v === value).length;
+  const pct = (below + (equal - 1) / 2) / (allValues.length - 1);
   return invert ? 1 - pct : pct;
+}
+
+const clamp = value => Math.min(1, Math.max(0, value));
+const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+function quantile(values, fraction) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const position = (sorted.length - 1) * fraction;
+  const low = Math.floor(position);
+  return sorted[low] + (sorted[Math.ceil(position)] - sorted[low]) * (position - low);
+}
+
+// Every score runs from 0 to 1, and higher is better.
+function sessionScores(session) {
+  const { settings, solved, wrong, attempts } = session;
+  const totals = attempts ? attemptTotals(attempts) : { accepted: solved, sent: solved + wrong };
+  const targetPace = settings.minutes * 60 / settings.count;
+  return {
+    // Using exactly the target time per problem scores 0.5; faster scores higher.
+    speed: clamp(1 - paceSeconds(session) / (2 * targetPace)),
+    accuracy: totals.sent > 0 ? totals.accepted / totals.sent : 0,
+    endurance: finishReason(session) === "solved" ? 1 : 0,
+    volume: solved / settings.count,
+    recovery: clamp(1 - wrong / solved)
+  };
 }
 
 function filterByTimeRange(history, rangeDays) {
@@ -163,72 +189,33 @@ export function aggregateHistory(history, currentSession = null, rangeDays = "al
   const valid = sessions.filter(h => h.finishedAt && h.solved > 0);
   if (valid.length === 0) return { metrics: emptyMetrics(), seriesData: [] };
 
-  const perSession = valid.map(s => {
-    const totals = s.attempts ? attemptTotals(s.attempts) : { accepted: s.solved, sent: s.solved + s.wrong };
-    return {
-      pace: paceSeconds(s),
-      accuracy: totals.sent > 0 ? totals.accepted / totals.sent : 0,
-      endurance: finishReason(s) === "solved" ? 1 : 0,
-      volume: s.solved / s.settings.count,
-      recovery: s.solved > 0 ? 1 - s.wrong / s.solved : 0
-    };
-  }).filter(s => s.pace !== null);
+  const perSession = valid.map(sessionScores);
+  const paces = valid.map(paceSeconds);
+  const meanPace = mean(paces);
+  const stdPace = Math.sqrt(mean(paces.map(pace => (pace - meanPace) ** 2)));
+  const consistency = paces.length >= 3 ? clamp(1 - stdPace / (meanPace || 1)) : 0.5;
 
-  const paces = perSession.map(s => s.pace);
-  const meanPace = paces.reduce((a, b) => a + b, 0) / paces.length;
-  const stdPace = Math.sqrt(paces.reduce((a, b) => a + (b - meanPace) ** 2, 0) / paces.length);
-  const consistencyRaw = paces.length >= 3 ? 1 - (stdPace / (meanPace || 1)) : null;
+  const summarize = pick => ({
+    speed: pick(perSession.map(s => s.speed)),
+    accuracy: pick(perSession.map(s => s.accuracy)),
+    consistency,
+    // Endurance is the share of sessions in which every problem was solved.
+    endurance: mean(perSession.map(s => s.endurance)),
+    volume: pick(perSession.map(s => s.volume)),
+    recovery: pick(perSession.map(s => s.recovery))
+  });
 
-  const allSpeed = perSession.map(s => s.pace);
-  const allAccuracy = perSession.map(s => s.accuracy);
-  const allEndurance = perSession.map(s => s.endurance);
-  const allVolume = perSession.map(s => s.volume);
-  const allRecovery = perSession.map(s => s.recovery);
-
-  const median = arr => arr[Math.floor(arr.length / 2)];
-  const p90 = arr => arr[Math.floor(arr.length * 0.9)];
-
-  const metrics = {
-    speed: percentileRank(median(allSpeed), allSpeed, true),
-    accuracy: percentileRank(median(allAccuracy), allAccuracy),
-    consistency: consistencyRaw !== null ? percentileRank(consistencyRaw, [consistencyRaw]) : 0.5,
-    endurance: percentileRank(median(allEndurance), allEndurance),
-    volume: percentileRank(median(allVolume), allVolume),
-    recovery: percentileRank(median(allRecovery), allRecovery)
-  };
-
+  const metrics = summarize(values => quantile(values, 0.5));
   const seriesData = [
     { name: "median", label: "Your median", data: { ...metrics }, color: "var(--ink)", dash: "none", visible: true },
-    { name: "best", label: "Personal best", data: {
-      speed: percentileRank(p90(allSpeed), allSpeed, true),
-      accuracy: percentileRank(p90(allAccuracy), allAccuracy),
-      consistency: metrics.consistency,
-      endurance: percentileRank(p90(allEndurance), allEndurance),
-      volume: percentileRank(p90(allVolume), allVolume),
-      recovery: percentileRank(p90(allRecovery), allRecovery)
-    }, color: "var(--solved)", dash: "6 4", visible: true }
+    { name: "best", label: "Personal best", data: summarize(values => quantile(values, 0.9)), color: "var(--solved)", dash: "6 4", visible: true }
   ];
 
   if (currentSession && currentSession.solved > 0) {
-    const totals = currentSession.attempts ? attemptTotals(currentSession.attempts) : { accepted: currentSession.solved, sent: currentSession.solved + currentSession.wrong };
-    const cur = {
-      pace: paceSeconds(currentSession),
-      accuracy: totals.sent > 0 ? totals.accepted / totals.sent : 0,
-      endurance: finishReason(currentSession) === "solved" ? 1 : 0,
-      volume: currentSession.solved / currentSession.settings.count,
-      recovery: currentSession.solved > 0 ? 1 - currentSession.wrong / currentSession.solved : 0
-    };
     seriesData.unshift({
       name: "current",
       label: "This session",
-      data: {
-        speed: percentileRank(cur.pace, allSpeed, true),
-        accuracy: percentileRank(cur.accuracy, allAccuracy),
-        consistency: metrics.consistency,
-        endurance: percentileRank(cur.endurance, allEndurance),
-        volume: percentileRank(cur.volume, allVolume),
-        recovery: percentileRank(cur.recovery, allRecovery)
-      },
+      data: { ...sessionScores(currentSession), consistency },
       color: "var(--orange)",
       dash: "none",
       visible: true
