@@ -12,20 +12,6 @@
   let pinnedSidebar;
   let sidebarStyles;
 
-  // Keeps the sidebar timer on screen without changing how the sidebar itself scrolls.
-  function pinTimer() {
-    if (!host) return;
-    Object.assign(badge.style, { position: "static", top: "", left: "", width: "", zIndex: "" });
-    host.style.height = "";
-    if (host.parentNode !== sidebar) return;
-    const slot = host.getBoundingClientRect();
-    if (slot.top >= 8) return;
-    host.style.height = `${slot.height}px`;
-    Object.assign(badge.style, {
-      position: "fixed", top: "8px", left: `${slot.left}px`, width: `${slot.width}px`, zIndex: "1000"
-    });
-  }
-
   function placeTimer() {
     if (!host) return;
     const column = sidebar?.getBoundingClientRect();
@@ -43,7 +29,6 @@
       else if (!content && header && header.nextSibling !== host) header.after(host);
       else if (host.parentNode === sidebar || !host.isConnected) document.body.prepend(host);
     }
-    pinTimer();
   }
 
   function mountTimer() {
@@ -78,7 +63,6 @@
     sidebar = document.getElementById("sidebar");
     placeTimer();
     window.addEventListener("resize", placeTimer);
-    window.addEventListener("scroll", pinTimer, { passive: true });
     interval = setInterval(draw, 250);
   }
 
@@ -103,7 +87,6 @@
       if (interval !== undefined) {
         clearInterval(interval);
         window.removeEventListener("resize", placeTimer);
-        window.removeEventListener("scroll", pinTimer);
       }
       host = badge = clock = interval = sidebar = undefined;
       return;
