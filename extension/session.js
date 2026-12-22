@@ -1,6 +1,12 @@
 export const problemKey = ({ contestId, index }) => `${contestId}/${index}`;
 
-export function validateSettings({ handle, minRating, maxRating, count, minutes }) {
+export function sameExcludedTopics(a, b) {
+  const left = a.excludedTopics ?? [];
+  const right = b.excludedTopics ?? [];
+  return left.length === right.length && left.every(topic => right.includes(topic));
+}
+
+export function validateSettings({ handle, minRating, maxRating, count, minutes, excludedTopics = [] }) {
   const validInteger = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
   if (typeof handle !== "string" || !/^[a-z0-9_.-]{1,24}$/i.test(handle.trim())) {
     throw new Error("Sign in on Codeforces, then reopen rusHour.");
@@ -11,17 +17,28 @@ export function validateSettings({ handle, minRating, maxRating, count, minutes 
   if (!validInteger(count, 1, 30) || !validInteger(minutes, 1, 240)) {
     throw new Error("Choose 1–30 problems and 1–240 minutes.");
   }
-  return { handle: handle.trim(), minRating, maxRating, count, minutes };
+  if (!Array.isArray(excludedTopics) || excludedTopics.length > 100 ||
+      excludedTopics.some(topic => typeof topic !== "string" || !topic.trim() || topic.length > 80)) {
+    throw new Error("Choose valid topics to exclude.");
+  }
+  const topics = [...new Set(excludedTopics.map(topic => topic.trim()))].sort();
+  return { handle: handle.trim(), minRating, maxRating, count, minutes,
+    ...(topics.length ? { excludedTopics: topics } : {}) };
 }
 
-export function pickProblems(problemset, submissions, { minRating, maxRating, count }) {
+export function pickProblems(problemset, submissions, { minRating, maxRating, count, excludedTopics = [] }) {
+  const excluded = new Set(excludedTopics);
   const solved = new Set(submissions.filter(({ verdict }) => verdict === "OK")
     .map(({ problem }) => problemKey(problem)));
   const eligible = problemset.filter(problem => (
     problem.contestId && !problem.problemsetName && !problem.tags?.includes("*special") &&
+    !problem.tags?.some(tag => excluded.has(tag)) &&
     problem.rating >= minRating && problem.rating <= maxRating && !solved.has(problemKey(problem))
   ));
   if (eligible.length < count) {
+    if (excluded.size) {
+      throw new Error(`${eligible.length} eligible unsolved problems available with these settings. Change the rating range, problem count, or excluded topics.`);
+    }
     throw new Error(`Only ${eligible.length} unsolved problems in that range. Change the range or problem count.`);
   }
   return Array.from({ length: count }, () => {

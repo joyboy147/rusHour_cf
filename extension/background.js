@@ -40,13 +40,13 @@ async function api(method, params = {}) {
 
 async function getProblemCache() {
   const { problemCache } = await storage.get("problemCache");
-  if (problemCache && Date.now() - problemCache.fetchedAt < cacheAge) return problemCache;
+  if (problemCache?.includesTopics && Date.now() - problemCache.fetchedAt < cacheAge) return problemCache;
   const { problems } = await api("problemset.problems");
   const ratedProblems = problems.filter(problem => Number.isInteger(problem.rating))
     .map(({ contestId, index, name, rating, tags, problemsetName }) => ({
-      contestId, index, name, rating, tags: tags.includes("*special") ? ["*special"] : [], problemsetName
+      contestId, index, name, rating, tags, problemsetName
     }));
-  const cache = { fetchedAt: Date.now(), problems: ratedProblems };
+  const cache = { fetchedAt: Date.now(), problems: ratedProblems, includesTopics: true };
   await storage.set({ problemCache: cache });
   return cache;
 }
@@ -186,8 +186,14 @@ extensionApi.runtime.onMessage.addListener((message, sender, respond) => {
     );
     return true;
   }
-  if (!["start", "sync", "stop", "reset", "recommend", "import-history"].includes(type)) return false;
+  if (!["start", "sync", "stop", "reset", "recommend", "import-history", "topics"].includes(type)) return false;
   enqueue(async () => {
+    if (type === "topics") {
+      const { problems } = await getProblemCache();
+      const topics = new Set(problems.filter(problem => problem.contestId && !problem.problemsetName &&
+        !problem.tags.includes("*special")).flatMap(problem => problem.tags));
+      return { topics: [...topics].sort() };
+    }
     if (type === "recommend") return getRecommendation(handle);
     if (type === "import-history") {
       const imported = parseHistoryExport(text);

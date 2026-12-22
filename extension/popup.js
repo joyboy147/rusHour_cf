@@ -5,6 +5,12 @@ import { attemptTotals, progressChart, radarChart, scoreTrendChart } from "./cha
 const extensionApi = globalThis.browser ?? globalThis.chrome;
 
 const setup = document.querySelector("#setup");
+const advancedSettings = document.querySelector("#advanced-settings");
+const topicList = document.querySelector("#excluded-topics");
+const topicStatus = document.querySelector("#topic-status");
+const retryTopics = document.querySelector("#retry-topics");
+let topicsLoaded = false;
+let loadingTopics = false;
 const recommendationPanel = document.querySelector("#recommendation");
 const recommendationLoad = document.querySelector("#recommendation-load");
 const recommendationReason = document.querySelector("#recommendation-reason");
@@ -564,10 +570,50 @@ async function send(type, settings) {
   }
 }
 
+function renderTopicOptions(topics, selected) {
+  topicList.replaceChildren(...topics.map(topic => {
+    const label = document.createElement("label");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.name = "excludedTopics";
+    checkbox.value = topic;
+    checkbox.checked = selected.has(topic);
+    label.append(checkbox, topic);
+    return label;
+  }));
+}
+
+async function loadTopics() {
+  if (topicsLoaded || loadingTopics) return;
+  loadingTopics = true;
+  retryTopics.hidden = true;
+  topicStatus.textContent = "Loading topics…";
+  try {
+    const response = await extensionApi.runtime.sendMessage({ type: "topics" });
+    if (!response?.ok) throw new Error();
+    const selected = new Set(new FormData(setup).getAll("excludedTopics"));
+    const topics = [...new Set([...response.topics, ...selected])].sort();
+    renderTopicOptions(topics, selected);
+    topicsLoaded = true;
+    topicStatus.textContent = topics.length ? "" : "No topics available.";
+  } catch {
+    topicStatus.textContent = "Couldn’t load topics.";
+    retryTopics.hidden = false;
+  } finally {
+    loadingTopics = false;
+  }
+}
+
+advancedSettings.addEventListener("toggle", () => {
+  if (advancedSettings.open) void loadTopics();
+});
+retryTopics.addEventListener("click", () => void loadTopics());
+
 setup.addEventListener("submit", event => {
   event.preventDefault();
   if (!handle || session || busy) return;
-  const settings = { ...Object.fromEntries(new FormData(setup)), handle };
+  const form = new FormData(setup);
+  const settings = { ...Object.fromEntries(form), handle, excludedTopics: form.getAll("excludedTopics") };
   for (const field of ["minRating", "maxRating", "count", "minutes"]) {
     settings[field] = Number(settings[field]);
   }
@@ -649,6 +695,9 @@ syncPreferences();
 for (const field of ["minRating", "maxRating", "count", "minutes"]) {
   if (saved.settings?.[field] != null) setup.elements[field].value = saved.settings[field];
 }
+const savedTopics = saved.settings?.excludedTopics ?? [];
+renderTopicOptions(savedTopics, new Set(savedTopics));
+advancedSettings.open = savedTopics.length > 0;
 session = saved.session;
 history = saved.history ?? [];
 render();

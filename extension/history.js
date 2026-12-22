@@ -1,4 +1,4 @@
-import { validateSettings } from "./session.js";
+import { sameExcludedTopics, validateSettings } from "./session.js";
 import { attemptTotals } from "./chart.js";
 
 function historyKey({ settings, startedAt }) {
@@ -86,6 +86,7 @@ export function previousMatch(history, session) {
     if (item.startedAt >= session.startedAt || item.startedAt <= (previous?.startedAt ?? -Infinity)) continue;
     const settings = item.settings;
     if (settings.handle.toLowerCase() === handle.toLowerCase() &&
+        sameExcludedTopics(settings, session.settings) &&
         settings.minRating === minRating && settings.maxRating === maxRating &&
         settings.count === count && settings.minutes === minutes) {
       previous = item;

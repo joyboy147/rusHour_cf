@@ -1,10 +1,11 @@
 import { finishReason } from "./history.js";
+import { sameExcludedTopics } from "./session.js";
 
 const minutes = 60;
 const ratingStep = 100;
 
 function sameLoad(a, b) {
-  return ["minRating", "maxRating", "count", "minutes"].every(field => a[field] === b[field]);
+  return sameExcludedTopics(a, b) && ["minRating", "maxRating", "count", "minutes"].every(field => a[field] === b[field]);
 }
 
 function cleanFinish(item) {
@@ -47,11 +48,12 @@ export function recommendSession(handle, rating, history) {
     return { settings, reason: `Your last completed session used this range and count in ${latest.settings.minutes} minutes. Keep both for your next 60-minute session.` };
   }
 
-  const comparable = usable.filter(item => sameLoad(item.settings, settings)).slice(0, 2);
+  const currentLoad = { ...settings, excludedTopics: latest.settings.excludedTopics };
+  const comparable = usable.filter(item => sameLoad(item.settings, currentLoad)).slice(0, 2);
   const strong = comparable.length === 2 && comparable.every(cleanFinish);
   if (strong) {
     const provedLowerCount = usable.some(item => item.settings.minutes === minutes &&
-      item.settings.minRating === minRating && item.settings.maxRating === maxRating &&
+      sameExcludedTopics(item.settings, latest.settings) && item.settings.minRating === minRating && item.settings.maxRating === maxRating &&
       item.settings.count < count && cleanFinish(item));
     const roomForDifficulty = shiftRange(settings, ratingStep);
     if (roomForDifficulty && (provedLowerCount || count === 30 || rating - maxRating >= 500)) {
