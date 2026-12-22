@@ -16,6 +16,10 @@ Pick a rating range, a problem count, and a time limit. rusHour selects problems
 - A History chart showing submissions, accepted submissions, and unique solves over time. It shows the share of submissions accepted and how many problems you attempted.
 - JSON export and import of completed sessions from **History**.
 
+## Install from a release
+
+When a version is listed on the [Releases page](https://github.com/joyboy147/rusHour_cf/releases), download `rusHour-chrome-<version>.zip` and extract it. In Chrome 120 or later, open `chrome://extensions`, enable **Developer mode**, select **Load unpacked**, and choose the extracted folder. Keep that folder, because Chrome loads the extension from it.
+
 ## Install from source
 
 1. Download or clone this repository.
