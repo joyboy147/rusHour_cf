@@ -42,3 +42,7 @@ Session history and settings are stored locally in your browser profile. Exporte
 Open a [GitHub issue](https://github.com/joyboy147/rusHour_cf/issues) to report a bug or suggest a feature. See the [contribution guide](CONTRIBUTING.md) for development and testing instructions.
 
 rusHour is an independent project for practicing on Codeforces.
+
+## License
+
+rusHour is licensed under the [MIT License](LICENSE).
